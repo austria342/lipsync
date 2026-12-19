@@ -249,7 +249,11 @@ $("go").onclick=async()=>{
       else if(t==="VHS_VideoCombine"){x.filename_prefix="WrapLipSync_"+mode; x.crf=Number(v("crf"));}}
     setNamedInt(wf,"width",w); setNamedInt(wf,"height",h);
     const cap=Number(v("secs")), secs=cap||await audioSecs(audio);
-    if(secs) setNamedInt(wf,"max_frames",Math.round(secs*FPS)+(cap?0:FPS));
+    // InfiniteTalk renders whole windows (81 frames, then +72 each). Give it voice for every frame it
+    // renders, so the lips move to the very end instead of freezing in the last window.
+    const win=Number(v("window"))||81, step=Math.max(1,win-(Number(v("motion"))||9));
+    const want=Math.round(secs*FPS)+(cap?0:FPS);
+    if(secs) setNamedInt(wf,"max_frames",want<=win?win:win+Math.ceil((want-win)/step)*step);
     const r=await fetch(comfy()+"/prompt",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({prompt:toApi(wf,info),client_id:crypto.randomUUID()})});
     const j=await r.json(); if(!r.ok) throw new Error(JSON.stringify(j.error||j.node_errors||j).slice(0,400));
     const pid=j.prompt_id, t0=Date.now(), est=Math.max(90,secs*28*Number(v("speed"))/4);
