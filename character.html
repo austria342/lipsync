@@ -73,11 +73,11 @@ footer{margin-top:24px;color:var(--mute);font-size:13px;text-align:center}footer
   <div class="drop" id="dPhoto"><span>Drop the <b>character photo</b> here (sharp, front-facing, full body is best), or click</span></div>
   <input type="file" id="fPhoto" accept="image/*" hidden>
   <div id="pickBox" hidden>
-   <label for="start"><b>Start at</b> (second in your video): pick a moment where you are <b>in the picture</b>. The AI locks onto you in this first frame and follows you from there.</label>
-   <input type="text" id="start" value="0" inputmode="decimal">
-   <label>Then click on <b>your body</b> in this frame (the person to replace). Shift-click marks something to leave alone.</label>
+   <label for="pickAt">Show the picture at second (pick a moment where <b>you</b> are in it):</label>
+   <input type="text" id="pickAt" value="0" inputmode="decimal">
+   <label>Click on <b>your body</b> in the picture (the person to replace). Your whole video is still used, also the part before this second.</label>
    <div class="pickwrap"><canvas id="pick"></canvas></div>
-   <div class="pickbar"><span class="mute" id="pickInfo">No point yet. Click on yourself (if you are not in this frame, change Start at).</span><button id="pickClear">Clear points</button></div>
+   <div class="pickbar"><span class="mute" id="pickInfo">No point yet. Click on yourself (not in the picture? change the second above).</span><button id="pickClear">Clear points</button></div>
   </div>
   <label for="prompt">Prompt · what the character does (optional)</label>
   <textarea id="prompt" rows="2" placeholder="The character walks into the room, wipes the table and walks out"></textarea>
@@ -96,6 +96,8 @@ footer{margin-top:24px;color:var(--mute);font-size:13px;text-align:center}footer
     <option value="1">about 5 s (1 part)</option><option value="2" selected>about 10 s (2 parts)</option><option value="3">about 14 s (3 parts)</option>
    </select></div>
   </div>
+  <label for="start">Start at (second in your video · 0 = from the beginning)</label>
+  <input type="text" id="start" value="0" inputmode="decimal">
   <div class="row">
    <div><label for="steps">Quality</label><select id="steps"><option value="4">Fast · 4 steps</option><option value="6" selected>Best · 6 steps (template)</option><option value="8">Max · 8 steps (slow)</option></select></div>
    <div><label for="seed">Seed (blank = new look each time)</label><input type="text" id="seed" placeholder="random"></div>
@@ -240,16 +242,19 @@ async function showVideo(f){
   await new Promise(r=>{v.onloadeddata=r; v.onerror=r;});
   vInfo={w:v.videoWidth,h:v.videoHeight,dur:v.duration||0,fps:30,frame:null,el:v};
   vInfo.fps=await measureFps(v);
-  $("start").value="0"; await grabFrame();
+  $("start").value="0"; $("pickAt").value="0"; await grabFrame();
   points=[]; $("pickBox").hidden=false; drawPick(); updateGo();
 }
 function startSec(){const t=parseFloat(String($("start").value).replace(",","."));return Math.max(0,Math.min(isFinite(t)?t:0,Math.max(0,(vInfo.dur||0)-0.1)));}
+// The picture to click on can be any moment of the clip: the tracker runs from there forward and backward.
+function pickSec(){const t=parseFloat(String($("pickAt").value).replace(",","."));const a=startSec(), b=Math.max(a,Math.min((vInfo.dur||0)-0.1,a+frames()/WAN_FPS-0.1));return Math.max(a,Math.min(isFinite(t)?t:a,b));}
+function pickIndex(){return Math.max(0,Math.min(frames()-1,Math.round((pickSec()-startSec())*WAN_FPS)));}
 async function grabFrame(){
-  const v=vInfo.el; if(!v) return; v.pause(); v.currentTime=startSec();
+  const v=vInfo.el; if(!v) return; v.pause(); v.currentTime=pickSec();
   await new Promise(r=>{v.onseeked=r; setTimeout(r,1500);});
   const c=document.createElement("canvas"); c.width=v.videoWidth; c.height=v.videoHeight; c.getContext("2d").drawImage(v,0,0); vInfo.frame=c;
 }
-$("start").addEventListener("change",async()=>{await grabFrame(); points=[]; drawPick(); showEst();});
+for(const id of ["start","pickAt","parts"]) $(id).addEventListener("change",async()=>{const old=vInfo.frame; await grabFrame(); if(vInfo.frame!==old){points=[]; drawPick();} showEst();});
 function showPhoto(f){photo=f;const d=$("dPhoto");d.classList.add("has");d.innerHTML=`<img src="${URL.createObjectURL(f)}" alt=""><div></div>`;d.lastChild.textContent=f.name;updateGo();}
 pick($("dVideo"),$("fVideo"),showVideo); pick($("dPhoto"),$("fPhoto"),showPhoto);
 
@@ -269,7 +274,7 @@ function drawPick(){
   const sw=W/sc, sh=H/sc; g.drawImage(vInfo.frame,(fw-sw)/2,(fh-sh)/2,sw,sh,0,0,W,H);
   for(const p of points){g.beginPath();g.arc(p.x,p.y,Math.max(6,W/90),0,7);g.fillStyle=p.neg?"#ff4d4d":"#3ddc84";g.fill();g.lineWidth=3;g.strokeStyle="#000";g.stroke();}
   const pos=points.filter(p=>!p.neg).length, neg=points.length-pos;
-  $("pickInfo").textContent=pos?`${pos} point${pos>1?"s":""} on you`+(neg?` · ${neg} to leave alone`:""):"No point yet. Click on yourself (if you are not in this frame, change Start at).";
+  $("pickInfo").textContent=pos?`${pos} point${pos>1?"s":""} on you`+(neg?` · ${neg} to leave alone`:""):"No point yet. Click on yourself (not in the picture? change the second above).";
 }
 $("pick").addEventListener("click",e=>{
   if(job) return; const cv=$("pick"), r=cv.getBoundingClientRect();
@@ -420,6 +425,26 @@ function build(wf,{vid,img,prompt,negText,W,H,parts,steps,seed,vhs}){
   delete p[gvc]; delete p[lv];
   for(const [id,n] of byType("CLIPTextEncode")){ if(id===META.positive) n.inputs.text=prompt||META.defaultPrompt; if(id===META.negative&&negText) n.inputs.text=negText; }
   for(const [id,n] of byType("PrimitiveInt")){const used=refs(id); if(used.includes("width")||id===META.width) n.inputs.value=W; else if(used.includes("height")||id===META.height) n.inputs.value=H;}
+  const k=pickIndex(), nF=frames();
+  if(k>0){
+    // SAM2 (video mode) locks on in the first frame it gets. Run it forward from the click frame and
+    // backward from it (frames reversed), then join: masks for 0..k-1 from the backward pass, k..end forward.
+    const sam=Object.keys(p).find(id=>p[id].class_type==="Sam2Segmentation"), src=p[sam].inputs.image;
+    const users=Object.values(p).flatMap(n=>Object.entries(n.inputs).filter(([,v])=>isLink(v)&&v[0]===sam).map(([k2])=>[n,k2]));
+    const add=(id,class_type,inputs)=>{p[id]={class_type,inputs};return [id,0];};
+    const fwdImg=add("ac_f_img","GetImageRangeFromBatch",{images:src,start_index:k,num_frames:Math.max(1,nF-k)});
+    const bkRng=add("ac_b_rng","GetImageRangeFromBatch",{images:src,start_index:0,num_frames:k+1});
+    const bkImg=add("ac_b_img","ReverseImageBatch",{images:bkRng});
+    const fwd=add("ac_f_sam","Sam2Segmentation",{...p[sam].inputs,image:fwdImg});
+    const bk=add("ac_b_sam","Sam2Segmentation",{...p[sam].inputs,image:bkImg});
+    const bkM=add("ac_b_m2i","MaskToImage",{mask:bk});
+    const bkFwd=add("ac_b_rev","ReverseImageBatch",{images:bkM});
+    const bkHead=add("ac_b_head","GetImageRangeFromBatch",{images:bkFwd,start_index:0,num_frames:k});
+    const fwM=add("ac_f_m2i","MaskToImage",{mask:fwd});
+    const all=add("ac_join","ImageBatch",{image1:bkHead,image2:fwM});
+    const mask=add("ac_mask","ImageToMask",{image:all,channel:"red"});
+    for(const [n,key] of users) n.inputs[key]=mask;
+  }
   const pos=points.filter(q=>!q.neg).map(({x,y})=>({x,y})), neg=points.filter(q=>q.neg).map(({x,y})=>({x,y}));
   const P=pos.length?pos:[{x:Math.round(W/2),y:Math.round(H/2)}], N=neg.length?neg:[{x:0,y:0}];
   for(const [,n] of byType("PointsEditor")) Object.assign(n.inputs,{points_store:JSON.stringify({positive:P,negative:N}),coordinates:JSON.stringify(P),neg_coordinates:JSON.stringify(N),width:W,height:H});
