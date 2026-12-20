@@ -1,0 +1,421 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1"><title>Wrap · Add Character</title>
+<style>
+:root{--bg:#0d0f13;--panel:#161920;--line:#272b35;--ink:#eef0f4;--mute:#9aa0ad;--acc:#7b61ff}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 -apple-system,Segoe UI,Inter,sans-serif}
+main{max-width:1120px;margin:0 auto;padding:24px 18px 60px}
+h1{margin:0;font-size:30px}p.sub{margin:2px 0 16px;color:var(--mute)}
+.nav{display:flex;gap:8px;margin:0 0 18px}.nav a{flex:0 0 auto;text-decoration:none;color:var(--ink);border:1px solid var(--line);background:#1d212b;border-radius:12px;padding:10px 18px;font-weight:600}
+.nav a.on{background:var(--acc);border-color:var(--acc);color:#fff}
+.grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:18px}
+@media(max-width:860px){.grid{grid-template-columns:1fr}}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:18px;margin-bottom:18px}
+h2{font-size:15px;margin:0 0 10px;color:var(--mute);font-weight:600;letter-spacing:.02em}
+button{font:inherit;border-radius:12px;border:1px solid var(--line);background:#1d212b;color:var(--ink);padding:11px 16px;cursor:pointer;min-height:44px}
+button.go{background:var(--acc);border-color:var(--acc);color:#fff;font-weight:600}
+button.stop{background:#3a1f24;border-color:#5a2b33;color:#fff}
+button:disabled{opacity:.45;cursor:default}
+.drop{border:2px dashed #353a47;border-radius:14px;padding:16px;text-align:center;color:var(--mute);cursor:pointer;margin-bottom:12px;min-height:110px;display:grid;place-items:center}
+.drop.has{border-style:solid;border-color:var(--acc);color:var(--ink)}
+.drop img,.drop video{max-width:100%;max-height:200px;border-radius:10px;display:block;margin:0 auto 8px}
+label{display:block;font-size:14px;color:var(--mute);margin:12px 0 6px}
+input[type=text],input[type=password],select{width:100%;font:inherit;font-size:16px;background:#0f1116;color:var(--ink);border:1px solid var(--line);border-radius:10px;padding:10px 12px}
+.row{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.go{width:100%;margin-top:16px;font-size:17px}
+.status{margin-top:10px;min-height:24px;color:var(--mute)}
+.result video{width:100%;border-radius:12px;background:#000}
+.empty{color:var(--mute);display:grid;place-items:center;min-height:300px;text-align:center}
+a.dl{display:inline-block;margin-top:10px;color:#fff;background:var(--acc);padding:10px 16px;border-radius:10px;text-decoration:none}
+.bar{height:6px;background:#232835;border-radius:3px;overflow:hidden;margin-top:10px}.bar i{display:block;height:100%;width:0;background:var(--acc);transition:width .5s}
+.srvline{font-size:17px;font-weight:600}.mute{color:var(--mute);font-size:14px}
+.btns{display:flex;gap:10px;flex-wrap:wrap;margin-top:12px}
+button.cancel{width:100%;margin-top:10px;background:#3a1f24;border-color:#5a2b33;color:#fff}
+.est{margin-top:8px;font-size:14px;color:var(--ink)}
+.chk{display:flex;gap:8px;align-items:center;margin-top:12px;color:var(--ink);font-size:15px}.chk input{width:18px;height:18px}
+.pickwrap{position:relative;margin-top:6px}#pick{width:100%;border-radius:10px;cursor:crosshair;display:block;background:#000}
+.pickbar{display:flex;justify-content:space-between;align-items:center;margin-top:6px}
+.pickbar button{min-height:34px;padding:6px 12px;font-size:14px}
+footer{margin-top:24px;color:var(--mute);font-size:13px;text-align:center}footer a{color:var(--mute)}
+</style></head><body><main>
+<h1>Wrap</h1>
+<p class="sub">Your own RunPod GPU · nothing is shared · you pay only while the server is on.</p>
+<nav class="nav"><a href="index.html">Lip Sync</a><a href="character.html" class="on">Add Character</a></nav>
+
+<section class="card">
+ <h2>1 · YOUR CHARACTER SERVER</h2>
+ <div id="keyBox">
+  <label for="key">RunPod API key (stays only in this browser)</label>
+  <div class="row"><input type="password" id="key" placeholder="rpa_…" autocomplete="off"><button id="saveKey">Save key</button></div>
+  <div class="mute">Get it at runpod.io → Settings → API Keys → Create (All access).</div>
+ </div>
+ <div id="srvBox" hidden>
+  <div class="srvline" id="srvLine">Checking…</div>
+  <div class="mute" id="srvCost"></div>
+  <div class="mute" id="srvBal"></div>
+  <div class="btns">
+   <button id="btnPower">Start server</button>
+   <button id="btnMake" hidden>Make character server</button>
+   <button id="btnForget">Change key</button>
+  </div>
+  <div class="status" id="srvMsg"></div>
+  <div class="mute" id="srvNote">Costs money only while ON. Press Stop when done (or tick “stop by itself” below).</div>
+ </div>
+</section>
+
+<div class="grid">
+ <section class="card" id="maker">
+  <h2>2 · ADD A CHARACTER</h2>
+  <div class="mute" style="margin-bottom:10px">Film yourself doing the 2nd character's moves (same camera spot as your main video). The AI turns you into the person in the photo and keeps your moves, room and light.</div>
+  <div class="drop" id="dVideo"><span>Drop <b>your video</b> here (you acting as the character), or click</span></div>
+  <input type="file" id="fVideo" accept="video/*,.mp4,.mov,.m4v,.webm" hidden>
+  <div class="drop" id="dPhoto"><span>Drop the <b>character photo</b> here (sharp, front-facing, full body is best), or click</span></div>
+  <input type="file" id="fPhoto" accept="image/*" hidden>
+  <div id="pickBox" hidden>
+   <label>Click on <b>yourself</b> in this frame (the person to replace). Shift-click marks something to leave alone.</label>
+   <div class="pickwrap"><canvas id="pick"></canvas></div>
+   <div class="pickbar"><span class="mute" id="pickInfo">No point yet: it will use the middle of the frame.</span><button id="pickClear">Clear points</button></div>
+  </div>
+  <label for="prompt">What happens (optional)</label>
+  <input type="text" id="prompt" placeholder="a person walks into the room, wipes the table and walks out">
+  <div class="row">
+   <div><label for="shape">Size</label><select id="shape">
+    <option value="auto" selected>Same shape as my video</option>
+    <optgroup label="Landscape 16:9"><option value="832x480">832 × 480 (fast)</option><option value="1280x720">1280 × 720 (HD, slow)</option></optgroup>
+    <optgroup label="Portrait 9:16"><option value="480x832">480 × 832 (fast)</option><option value="720x1280">720 × 1280 (HD, slow)</option></optgroup>
+    <optgroup label="Square"><option value="640x640">640 × 640 (template default)</option></optgroup>
+   </select></div>
+   <div><label for="parts">Length</label><select id="parts">
+    <option value="1">about 5 s (1 part)</option><option value="2" selected>about 10 s (2 parts)</option><option value="3">about 14 s (3 parts)</option>
+   </select></div>
+  </div>
+  <label for="start">Start at (second in your video)</label>
+  <input type="text" id="start" value="0" inputmode="decimal">
+  <div class="row">
+   <div><label for="steps">Quality</label><select id="steps"><option value="4">Fast · 4 steps</option><option value="6" selected>Best · 6 steps (template)</option><option value="8">Max · 8 steps (slow)</option></select></div>
+   <div><label for="seed">Seed (blank = new look each time)</label><input type="text" id="seed" placeholder="random"></div>
+  </div>
+  <label class="chk"><input type="checkbox" id="autostop" checked> Stop the server by itself when the video is done (saves money)</label>
+  <div class="est" id="est"></div>
+  <button class="go" id="go" disabled>Make video</button>
+  <button class="cancel" id="cancel" hidden>Cancel this video</button>
+  <div class="bar"><i id="prog"></i></div>
+  <div class="status" id="status">Turn the server on, then add your video and the photo.</div>
+ </section>
+ <section class="card result" id="result"><div class="empty">Your new video appears here.</div></section>
+</div>
+<footer>Wan 2.2 Animate (official ComfyUI template, “Mix” mode) on your own GPU · Lip sync is on the <a href="index.html">Lip Sync</a> tab.</footer>
+</main>
+<script>
+{
+const API="https://api.runpod.io/v2";
+const GPUS=["NVIDIA GeForce RTX 4090","NVIDIA RTX 6000 Ada Generation","NVIDIA L40S","NVIDIA GeForce RTX 5090"];
+const IMAGE="runpod/pytorch:3.1.0-cu1320-torch280-ubuntu2404";
+const SETUP_URL=new URL("character_setup.sh",location.href).href;
+const START_CMD=`bash -c 'curl -fsSL ${SETUP_URL} -o /character_setup.sh; (bash /character_setup.sh > /workspace/character_setup.log 2>&1 &); exec /start.sh'`;
+const POD_NAMES=["wan-animate","wrap-character"];
+const $=id=>document.getElementById(id);
+let key=localStorage.getItem("rp_key")||"", pod=null, ready=false, busy=false, video=null, photo=null, job=null;
+let vInfo={w:0,h:0,dur:0,fps:30,frame:null}, points=[];
+
+// ------------------------------------------------------------ RunPod server
+async function rp(method,path,body){
+  const r=await fetch(API+path,{method,headers:{"Authorization":"Bearer "+key,"Content-Type":"application/json"},body:body?JSON.stringify(body):undefined});
+  let j=null; try{j=await r.json()}catch(e){}
+  return {ok:r.ok,status:r.status,data:j};
+}
+const comfy=()=>pod?`https://${pod.id}-8188.proxy.runpod.net`:"";
+const NEED=["WanAnimateToVideo","VHS_LoadVideo","PointsEditor","Sam2Segmentation","DWPreprocessor"];
+async function comfyReady(){try{
+  const got=await Promise.all(NEED.map(n=>fetch(comfy()+"/object_info/"+n,{cache:"no-store"}).then(r=>r.ok?r.json():{}).then(j=>!!j[n]).catch(()=>false)));
+  return got.every(Boolean);
+}catch(e){return false}}
+function showKey(){ $("keyBox").hidden=!!key; $("srvBox").hidden=!key; }
+$("saveKey").onclick=()=>{const v=$("key").value.trim(); if(!v.startsWith("rpa_")){alert("That doesn't look like a RunPod key (it starts with rpa_).");return;} key=v; localStorage.setItem("rp_key",v); $("key").value=""; showKey(); refresh();};
+$("btnForget").onclick=()=>{localStorage.removeItem("rp_key"); key=""; pod=null; showKey();};
+
+async function refresh(){
+  if(!key) return;
+  const b=await rp("GET","/billing/balance");
+  if(b.status===401||b.status===403){$("srvLine").textContent="That key was refused. Press Change key."; return;}
+  if(b.ok&&b.data) $("srvBal").textContent=`RunPod balance: $${Number(b.data.balanceAmount).toFixed(2)}`;
+  const l=await rp("GET","/pods");
+  const list=Array.isArray(l.data)?l.data:(l.data&&l.data.pods)||[];
+  const saved=localStorage.getItem("ac_pod");
+  pod=list.find(p=>p.id===saved)||list.find(p=>POD_NAMES.includes(p.name))||null;
+  if(pod) localStorage.setItem("ac_pod",pod.id);
+  paint();
+}
+async function paint(){
+  $("btnMake").hidden=!!pod; $("btnPower").hidden=!pod;
+  if(!pod){ $("srvLine").textContent="No character server yet. Press Make character server."; $("srvCost").textContent=""; ready=false; updateGo(); return; }
+  const gpu=((pod.gpu&&pod.gpu.id)||"").replace("NVIDIA ","").replace("GeForce ","");
+  const on=pod.status==="RUNNING";
+  ready=on?await comfyReady():false;
+  $("srvLine").textContent=on?(ready?`🟢 Server ON · ${gpu} · ready`:`🟡 Server ON · ${gpu} · starting… (first start installs everything)`):`⚪ Server OFF · ${gpu} · $0 for the GPU while off`;
+  let c=pod.cost?`Cost: $${pod.cost.toFixed(2)} per hour while ON`:"";
+  if(on&&pod.startedAt&&pod.cost){const h=(Date.now()-Date.parse(pod.startedAt))/3.6e6; c+=` · on for ${Math.round(h*60)} min ≈ $${(h*pod.cost).toFixed(2)}`;}
+  $("srvCost").textContent=c;
+  $("btnPower").textContent=on?"Stop server":"Start server"; $("btnPower").className=on?"stop":"go";
+  $("btnPower").disabled=busy; updateGo();
+  if(ready&&!job) adoptRunning();
+  if(!on&&job) endJob("The server is off, so the video stopped.");
+}
+$("btnPower").onclick=async()=>{
+  if(!pod||busy) return; const on=pod.status==="RUNNING";
+  if(on&&job&&!confirm("A video is being made. Stopping the server cancels it. Stop anyway?")) return;
+  busy=true; $("btnPower").disabled=true;
+  $("srvMsg").textContent=on?"Stopping…":"Starting… keep this page open; it says ready when done.";
+  const r=await rp("POST",`/pods/${pod.id}/action`,{action:on?"stop":"start"});
+  $("srvMsg").textContent=r.ok?(on?"Stopped. No more GPU cost.":"Starting. It says ready when ComfyUI is up."):
+    ("Couldn't "+(on?"stop":"start")+": "+((r.data&&(r.data.error||r.data.message))||r.status)+(on?"":" — the GPU may be busy, try again in a few minutes."));
+  busy=false; setTimeout(refresh,2500);
+};
+$("btnMake").onclick=async()=>{
+  if(busy) return; busy=true; $("btnMake").disabled=true; $("srvMsg").textContent="Making your character server…";
+  let made=null,err="";
+  for(const g of GPUS){
+    const r=await rp("POST","/pods",{name:"wrap-character",image:IMAGE,args:START_CMD,ports:["8188/http","8888/http","22/tcp"],cloud:"SECURE",disk:90,gpu:{id:g,count:1,minCudaVersion:"13.2"}});
+    if(r.ok&&r.data&&r.data.id){made=r.data;break} err=(r.data&&(r.data.error||r.data.message))||r.status;
+  }
+  $("srvMsg").textContent=made?"Server made and switched on. Installing everything (first time ~20–30 min). Keep this page open.":"No free GPU right now, try again in a few minutes. ("+err+")";
+  if(made) localStorage.setItem("ac_pod",made.id);
+  busy=false; $("btnMake").disabled=false; refresh();
+};
+setInterval(refresh,10000);
+
+// ------------------------------------------------------------ inputs
+function pick(drop,input,setter){drop.onclick=()=>input.click();input.onchange=()=>input.files[0]&&setter(input.files[0]);drop.ondragover=e=>e.preventDefault();drop.ondrop=e=>{e.preventDefault();e.dataTransfer.files[0]&&setter(e.dataTransfer.files[0])};}
+function measureFps(v){return new Promise(res=>{
+  if(!v.requestVideoFrameCallback){res(30);return;}
+  const ts=[]; let done=false; const fin=f=>{if(done)return;done=true;v.pause();res(f);};
+  const cb=(now,m)=>{ts.push(m.mediaTime); if(ts.length<12) v.requestVideoFrameCallback(cb); else{
+    const d=[];for(let i=1;i<ts.length;i++){const x=ts[i]-ts[i-1];if(x>0)d.push(x);} d.sort((a,b)=>a-b);
+    const med=d[Math.floor(d.length/2)]||1/30; fin(Math.max(8,Math.min(120,Math.round(1/med))));}};
+  v.requestVideoFrameCallback(cb); v.muted=true; v.play().catch(()=>fin(30)); setTimeout(()=>fin(30),4000);
+});}
+async function showVideo(f){
+  video=f; const u=URL.createObjectURL(f), d=$("dVideo"); d.classList.add("has");
+  d.innerHTML=`<video src="${u}" muted controls playsinline></video><div></div>`; d.lastChild.textContent=f.name;
+  const v=document.createElement("video"); v.src=u; v.muted=true; v.playsInline=true; v.preload="auto";
+  await new Promise(r=>{v.onloadeddata=r; v.onerror=r;});
+  vInfo={w:v.videoWidth,h:v.videoHeight,dur:v.duration||0,fps:30,frame:null,el:v};
+  vInfo.fps=await measureFps(v);
+  $("start").value="0"; await grabFrame();
+  points=[]; $("pickBox").hidden=false; drawPick(); updateGo();
+}
+function startSec(){const t=parseFloat(String($("start").value).replace(",","."));return Math.max(0,Math.min(isFinite(t)?t:0,Math.max(0,(vInfo.dur||0)-0.1)));}
+async function grabFrame(){
+  const v=vInfo.el; if(!v) return; v.pause(); v.currentTime=startSec();
+  await new Promise(r=>{v.onseeked=r; setTimeout(r,1500);});
+  const c=document.createElement("canvas"); c.width=v.videoWidth; c.height=v.videoHeight; c.getContext("2d").drawImage(v,0,0); vInfo.frame=c;
+}
+$("start").addEventListener("change",async()=>{await grabFrame(); points=[]; drawPick(); showEst();});
+function showPhoto(f){photo=f;const d=$("dPhoto");d.classList.add("has");d.innerHTML=`<img src="${URL.createObjectURL(f)}" alt=""><div></div>`;d.lastChild.textContent=f.name;updateGo();}
+pick($("dVideo"),$("fVideo"),showVideo); pick($("dPhoto"),$("fPhoto"),showPhoto);
+
+// Output size: multiples of 16 (WanAnimateToVideo needs it). "auto" keeps the video's shape, long side 832.
+function size(){
+  const s=$("shape").value; if(s!=="auto") return s.split("x").map(Number);
+  if(!vInfo.w) return [832,480];
+  const r=vInfo.w/vInfo.h; if(Math.abs(r-1)<0.08) return [640,640];
+  const L=832, S=Math.round(L/Math.max(r,1/r)/16)*16;
+  return r>1?[L,S]:[S,L];
+}
+// The template's first frame goes through ImageScale(lanczos, W, H, "center") before the Points Editor,
+// so points live in that W×H centre-cropped frame. The canvas shows exactly that crop.
+function drawPick(){
+  const cv=$("pick"); if(!vInfo.frame) return; const [W,H]=size(); cv.width=W; cv.height=H;
+  const g=cv.getContext("2d"), fw=vInfo.frame.width, fh=vInfo.frame.height, sc=Math.max(W/fw,H/fh);
+  const sw=W/sc, sh=H/sc; g.drawImage(vInfo.frame,(fw-sw)/2,(fh-sh)/2,sw,sh,0,0,W,H);
+  for(const p of points){g.beginPath();g.arc(p.x,p.y,Math.max(6,W/90),0,7);g.fillStyle=p.neg?"#ff4d4d":"#3ddc84";g.fill();g.lineWidth=3;g.strokeStyle="#000";g.stroke();}
+  const pos=points.filter(p=>!p.neg).length, neg=points.length-pos;
+  $("pickInfo").textContent=pos?`${pos} point${pos>1?"s":""} on you`+(neg?` · ${neg} to leave alone`:""):"No point yet: it will use the middle of the frame.";
+}
+$("pick").addEventListener("click",e=>{
+  if(job) return; const cv=$("pick"), r=cv.getBoundingClientRect();
+  const x=Math.round((e.clientX-r.left)*cv.width/r.width), y=Math.round((e.clientY-r.top)*cv.height/r.height);
+  points.push({x,y,neg:e.shiftKey}); if(points.length>8) points.shift(); drawPick();
+});
+$("pickClear").onclick=()=>{points=[];drawPick();};
+$("shape").addEventListener("change",()=>{points=[];drawPick();showEst();});
+
+// ------------------------------------------------------------ estimate (measured on this server after the first video)
+const WAN_FPS=16;                                  // Wan 2.2 makes video at 16 frames a second
+function frames(){return 77*Number($("parts").value);}
+function guess(){
+  const [W,H]=size(), px=W*H/(832*480), st=Number($("steps").value)/6;
+  const spf=Number(localStorage.getItem("ac_spf"))||0;     // seconds per frame at 832×480, 6 steps, measured here
+  if(!spf) return null;
+  return 90+frames()*spf*px*st;
+}
+const fmtMin=t=>t<90?"about 1 min":t<5400?`about ${Math.round(t/60)} min`:`about ${(t/3600).toFixed(1)} hours`;
+function showEst(){
+  if(job||!video){$("est").textContent="";return;}
+  const st0=startSec(), secs=frames()/WAN_FPS, left=Math.max(0,(vInfo.dur||0)-st0), t=guess();
+  let s=`Uses your video from ${st0.toFixed(1)} s to ${Math.min(vInfo.dur||0,st0+secs).toFixed(1)} s (${secs.toFixed(1)} s).`;
+  if(vInfo.dur&&left<secs) s+=` Your video has only ${left.toFixed(1)} s left from there, so the last frame is held.`;
+  s+=t?` Time ${fmtMin(t)}`+(pod&&pod.cost?` · about $${(t/3600*pod.cost).toFixed(2)}`:""):" Time: measured after your first video.";
+  $("est").textContent=s;
+}
+for(const k of ["parts","steps"]) $(k).addEventListener("change",showEst);
+function updateGo(){
+  $("go").disabled=!!job||!(video&&photo&&ready);
+  $("go").textContent=job?"Making a video… (wait or cancel)":"Make video";
+  $("cancel").hidden=!job;
+  for(const el of $("maker").querySelectorAll("select,input,#pickClear")) if(el.id!=="autostop") el.disabled=!!job;
+  $("dVideo").style.pointerEvents=$("dPhoto").style.pointerEvents=job?"none":"";
+  showEst();
+}
+
+// ------------------------------------------------------------ ComfyUI job
+async function upload(file,prefix){
+  const ext=(file.name.match(/\.[a-z0-9]+$/i)||[""])[0].toLowerCase();
+  const fd=new FormData(); fd.append("image",file,`${prefix}_${Date.now()}${ext}`); fd.append("overwrite","true");
+  const r=await fetch(comfy()+"/upload/image",{method:"POST",body:fd}); if(!r.ok) throw new Error("upload failed "+r.status);
+  const j=await r.json(); return (j.subfolder?j.subfolder+"/":"")+j.name;
+}
+// Big videos go up in 16 MB pieces (the RunPod web proxy drops very large or very long single uploads).
+async function uploadBig(file,prefix,onPct){
+  const ext=(file.name.match(/\.[a-z0-9]+$/i)||[".mp4"])[0].toLowerCase(), name=`${prefix}_${Date.now()}${ext}`, CH=16*1024*1024;
+  for(let off=0; off<file.size; off+=CH){
+    const part=file.slice(off,Math.min(file.size,off+CH)); let ok=false, err="";
+    for(let t=0;t<5&&!ok;t++){
+      try{
+        const r=await fetch(comfy()+`/wrap/upload_chunk?name=${encodeURIComponent(name)}&offset=${off}`,{method:"POST",body:part});
+        if(r.status===404&&off===0) return upload(file,prefix);          // older server without the chunk route
+        const j=await r.json().catch(()=>({}));
+        if(r.ok||(r.status===409&&j.size===off+part.size)) ok=true; else err=j.error||r.status;
+      }catch(e){err=e.message}
+      if(!ok) await new Promise(z=>setTimeout(z,2000*(t+1)));
+    }
+    if(!ok) throw new Error("video upload failed ("+err+")");
+    onPct&&onPct(Math.min(100,Math.round(100*(off+part.size)/file.size)));
+  }
+  return name;
+}
+const st=t=>$("status").textContent=t, pr=p=>$("prog").style.width=p+"%";
+async function queueIds(){try{const q=await (await fetch(comfy()+"/queue",{cache:"no-store"})).json();return [...q.queue_running,...q.queue_pending].map(x=>x[1]);}catch(e){return null}}
+function saveJob(){ job?localStorage.setItem("ac_job",JSON.stringify(job)):localStorage.removeItem("ac_job"); }
+function endJob(msg){ if(!job) return; job=null; saveJob(); if(msg) st(msg); pr(0); updateGo(); }
+window.addEventListener("beforeunload",e=>{ if(job){e.preventDefault();e.returnValue="";} });
+let adopting=false;
+async function adoptRunning(){
+  if(adopting) return; adopting=true;
+  try{
+    const ids=await queueIds(); if(!ids||!ids.length){ localStorage.removeItem("ac_job"); return; }
+    let saved=null; try{saved=JSON.parse(localStorage.getItem("ac_job")||"null")}catch(e){}
+    job=(saved&&ids.includes(saved.pid))?saved:{pid:ids[0],t0:Date.now(),est:0,adopted:true};
+    saveJob(); updateGo(); st("A video is already being made on your server. You can wait or cancel it."); watch();
+  }finally{adopting=false}
+}
+$("cancel").onclick=async()=>{
+  if(!job||!confirm("Cancel this video? The time already spent is lost.")) return;
+  const pid=job.pid; st("Cancelling…");
+  try{
+    await fetch(comfy()+"/queue",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({delete:[pid]})});
+    await fetch(comfy()+"/interrupt",{method:"POST"});
+  }catch(e){}
+  endJob("Cancelled. The server stopped making it.");
+  if($("autostop").checked) stopServer("Video cancelled");
+};
+async function stopServer(why){
+  if(!pod||pod.status!=="RUNNING") return;
+  const r=await rp("POST",`/pods/${pod.id}/action`,{action:"stop"});
+  $("srvMsg").textContent=r.ok?`${why}. Server stopped by itself — no more GPU cost.`:"Couldn't stop the server — press Stop server.";
+  setTimeout(refresh,2500);
+}
+async function watch(){
+  const me=job; if(!me) return;
+  while(job===me){
+    await new Promise(z=>setTimeout(z,3000)); if(job!==me) return;
+    let hist=null; try{hist=(await (await fetch(comfy()+"/history/"+me.pid,{cache:"no-store"})).json())[me.pid];}catch(e){continue}
+    const el=(Date.now()-me.t0)/1000;
+    if(hist){const s=hist.status||{};
+      if(s.status_str==="error"){const m=(s.messages||[]).find(m=>m[0]==="execution_error");
+        const why=(s.messages||[]).some(m=>m[0]==="execution_interrupted")?"The video was cancelled.":"Error: "+(m?(m[1].node_type+": "+m[1].exception_message):"failed");
+        endJob(why); return;}
+      if(s.completed!==false){
+        try{
+          let files=[]; for(const o of Object.values(hist.outputs||{})) for(const k of ["images","videos","gifs"]) files.push(...(o[k]||[]).filter(f=>/\.(mp4|webm|mov)$/i.test(f.filename)));
+          const f=files[files.length-1]; if(!f) throw new Error("no video came back");
+          const url=comfy()+"/view?"+new URLSearchParams({filename:f.filename,subfolder:f.subfolder||"",type:f.type||"output"});
+          const blob=await (await fetch(url)).blob(), local=URL.createObjectURL(blob), name=`character_${Date.now()}.mp4`;
+          $("result").innerHTML=`<video controls autoplay loop playsinline src="${local}"></video><br><a class="dl" href="${local}" download="${name}">Download MP4</a>`;
+          const a=document.createElement("a"); a.href=local; a.download=name; document.body.appendChild(a); a.click(); a.remove();
+          if(!me.adopted&&me.norm){ localStorage.setItem("ac_spf",String(Math.max(0.2,(el-90)/me.norm))); }
+          endJob(me.adopted?"Done. Saved to your Downloads.":`Done in ${el<90?Math.round(el)+" s":Math.round(el/60)+" min"}. Saved to your Downloads.`); pr(100);
+          if($("autostop").checked) stopServer("Video done");
+        }catch(e){ endJob("Error: "+e.message); }
+        return;}
+    }else{
+      const ids=await queueIds(); if(ids&&!ids.includes(me.pid)){ endJob("The video stopped on the server."); return; }
+    }
+    const clock=`${Math.floor(el/60)}:${String(Math.floor(el%60)).padStart(2,"0")}`;
+    if(me.est){const left=Math.max(0,me.est-el);
+      st(`Making your video… ${clock} · ${left>30?fmtMin(left)+" left":"almost done"}. Keep this page open.`); pr(Math.min(95,3+92*el/me.est));}
+    else st(`Making your video… ${clock}. First video on this server: loading the 14B model takes a few minutes. Keep this page open.`);
+  }
+}
+
+// The official template (ComfyUI "Wan2.2 Animate, Character Animation and Replacement", Mix mode) exported to
+// API format with all three parts on. We only fill in the user's files and settings, and keep the output
+// node of the chosen length (ComfyUI runs only what that output needs).
+function build(wf,{vid,img,prompt,W,H,parts,steps,seed,vhs}){
+  const p=JSON.parse(JSON.stringify(wf)), byType=t=>Object.entries(p).filter(([,n])=>n.class_type===t);
+  const isLink=v=>Array.isArray(v)&&v.length===2&&Number.isInteger(v[1])&&(typeof v[0]==="string"||typeof v[0]==="number")&&!!p[String(v[0])];
+  const refs=(id)=>Object.values(p).flatMap(n=>Object.entries(n.inputs).filter(([,v])=>isLink(v)&&String(v[0])===id).map(([k])=>k));
+  for(const [,n] of byType("LoadImage")) n.inputs.image=img;
+  // Load only the part of the video that is used, already at Wan's 16 fps (keeps memory small, timing right).
+  const [gvc]=byType("GetVideoComponents")[0], [lv]=byType("LoadVideo")[0];
+  const load={video:vid,force_rate:WAN_FPS,custom_width:0,custom_height:0,frame_load_cap:frames(),
+              skip_first_frames:Math.round(startSec()*WAN_FPS),select_every_nth:1};
+  for(const [k,d] of Object.entries(vhs)) if(!(k in load)) load[k]=d;
+  p.ac_load={class_type:"VHS_LoadVideo",inputs:load};
+  for(const n of Object.values(p)) for(const [k,v] of Object.entries(n.inputs)){
+    if(!isLink(v)||String(v[0])!==gvc) continue;
+    if(v[1]===0) n.inputs[k]=["ac_load",0]; else if(v[1]===2) n.inputs[k]=WAN_FPS; else delete n.inputs[k];   // 1 = audio: not needed
+  }
+  delete p[gvc]; delete p[lv];
+  for(const [id,n] of byType("CLIPTextEncode")) if(id===META.positive) n.inputs.text=prompt||META.defaultPrompt;
+  for(const [id,n] of byType("PrimitiveInt")){const used=refs(id); if(used.includes("width")||id===META.width) n.inputs.value=W; else if(used.includes("height")||id===META.height) n.inputs.value=H;}
+  const pos=points.filter(q=>!q.neg).map(({x,y})=>({x,y})), neg=points.filter(q=>q.neg).map(({x,y})=>({x,y}));
+  const P=pos.length?pos:[{x:Math.round(W/2),y:Math.round(H/2)}], N=neg.length?neg:[{x:0,y:0}];
+  for(const [,n] of byType("PointsEditor")) Object.assign(n.inputs,{points_store:JSON.stringify({positive:P,negative:N}),coordinates:JSON.stringify(P),neg_coordinates:JSON.stringify(N),width:W,height:H});
+  // The template's "extend" parts wire width into height too, so set both on every sampler stage.
+  for(const [,n] of byType("WanAnimateToVideo")){n.inputs.width=W; n.inputs.height=H;}
+  for(const [,n] of byType("KSampler")){n.inputs.steps=steps; n.inputs.seed=seed;}
+  const keepOut=META.outputs[parts-1];
+  for(const [id,n] of byType("SaveVideo")){ if(id!==keepOut) delete p[id]; else n.inputs.filename_prefix="video/WrapCharacter"; }
+  // drop anything no longer feeding the kept output
+  const keep=new Set(), todo=[keepOut];
+  while(todo.length){const k=todo.pop(); if(keep.has(k)||!p[k]) continue; keep.add(k); for(const v of Object.values(p[k].inputs)) if(isLink(v)) todo.push(String(v[0]));}
+  return Object.fromEntries(Object.entries(p).filter(([k])=>keep.has(k)));
+}
+let META=null;
+$("go").onclick=async()=>{
+  if(job) return;
+  job={pid:null,t0:Date.now(),est:0}; updateGo();
+  const busyIds=await queueIds();
+  if(busyIds&&busyIds.length){ job=null; await adoptRunning(); return; }
+  try{
+    st("Reading the workflow…"); pr(2);
+    const wf=await (await fetch("workflows/wan_animate_api.json",{cache:"no-store"})).json();
+    META=wf._wrap; delete wf._wrap;
+    st("Uploading your video and photo…"); pr(3);
+    const mb=Math.round(video.size/1048576);
+    const vid=await uploadBig(video,"ac_video",q=>{st(`Uploading your video… ${q}% of ${mb} MB`);pr(3+q*0.07);});
+    const img=await upload(photo,"ac_photo");
+    const [W,H]=size(), parts=Number($("parts").value), steps=Number($("steps").value);
+    const seed=/^\d+$/.test($("seed").value.trim())?Number($("seed").value.trim()):Math.floor(Math.random()*1e15);
+    const info=(await (await fetch(comfy()+"/object_info/VHS_LoadVideo")).json()).VHS_LoadVideo;
+    if(!info) throw new Error("the server is missing the video loader — press Stop, then Start");
+    const vhs={}; for(const [k,v] of Object.entries(info.input.required)) if(k!=="video") vhs[k]=(v[1]&&"default" in v[1])?v[1].default:(Array.isArray(v[0])?v[0][0]:0);
+    const prompt=build(wf,{vid,img,prompt:$("prompt").value.trim(),W,H,parts,steps,seed,vhs});
+    const r=await fetch(comfy()+"/prompt",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({prompt,client_id:crypto.randomUUID()})});
+    const j=await r.json(); if(!r.ok) throw new Error(JSON.stringify(j.error||j.node_errors||j).slice(0,400));
+    job.pid=j.prompt_id; job.est=guess()||0; job.norm=frames()*(W*H/(832*480))*(steps/6); saveJob(); st("Making your video…"); watch();
+  }catch(e){ endJob("Error: "+e.message); }
+};
+showKey(); refresh();
+}
+</script></body></html>
