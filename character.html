@@ -102,6 +102,8 @@ footer{margin-top:24px;color:var(--mute);font-size:13px;text-align:center}footer
    <div><label for="steps">Quality</label><select id="steps"><option value="4">Fast · 4 steps</option><option value="6" selected>Best · 6 steps (template)</option><option value="8">Max · 8 steps (slow)</option></select></div>
    <div><label for="seed">Seed (blank = new look each time)</label><input type="text" id="seed" placeholder="random"></div>
   </div>
+  <label for="relight">Face and skin</label>
+  <select id="relight"><option value="0.3" selected>Keep the photo's face and skin tone (recommended)</option><option value="1">Match the room light strongly (template; can change skin tone)</option></select>
   <label class="chk"><input type="checkbox" id="autostop" checked> Stop the server by itself when the video is done (saves money)</label>
   <div class="est" id="est"></div>
   <button class="go" id="go" disabled>Make video</button>
@@ -429,6 +431,9 @@ function build(wf,{vid,img,prompt,negText,W,H,parts,steps,seed,vhs}){
   delete p[gvc]; delete p[lv];
   for(const [id,n] of byType("CLIPTextEncode")){ if(id===META.positive) n.inputs.text=prompt||META.defaultPrompt; if(id===META.negative&&negText) n.inputs.text=negText; }
   for(const [id,n] of byType("PrimitiveInt")){const used=refs(id); if(used.includes("width")||id===META.width) n.inputs.value=W; else if(used.includes("height")||id===META.height) n.inputs.value=H;}
+  // The template's relight LoRA (strength 1) re-lights the character to the room, which can shift skin tone
+  // and face away from the photo; a low strength keeps the photo's look.
+  for(const [,n] of byType("LoraLoaderModelOnly")) if(/relight/i.test(n.inputs.lora_name||"")) n.inputs.strength_model=Number($("relight").value);
   const k=pickIndex(), nF=frames();
   if(k>0){
     // SAM2 (video mode) locks on in the first frame it gets. Run it forward from the click frame and
