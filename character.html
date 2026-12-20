@@ -75,9 +75,9 @@ footer{margin-top:24px;color:var(--mute);font-size:13px;text-align:center}footer
   <div id="pickBox" hidden>
    <label for="pickAt">Show the picture at second (pick a moment where <b>you</b> are in it):</label>
    <input type="text" id="pickAt" value="0" inputmode="decimal">
-   <label>Click on <b>your body</b> in the picture (the person to replace). Your whole video is still used, also the part before this second.</label>
+   <label>Click <b>3 dots on you</b>: your <b>face</b>, your <b>hair</b>, your <b>T-shirt</b>. Your whole video is still used, also the part before this second.</label>
    <div class="pickwrap"><canvas id="pick"></canvas></div>
-   <div class="pickbar"><span class="mute" id="pickInfo">No point yet. Click on yourself (not in the picture? change the second above).</span><button id="pickClear">Clear points</button></div>
+   <div class="pickbar"><span class="mute" id="pickInfo">Dots on you: 0 of 3. Click your face, your hair and your T-shirt.</span><button id="pickClear">Clear points</button></div>
   </div>
   <label for="prompt">Prompt · what the character does (optional)</label>
   <textarea id="prompt" rows="2" placeholder="The character walks into the room, wipes the table and walks out"></textarea>
@@ -274,7 +274,8 @@ function drawPick(){
   const sw=W/sc, sh=H/sc; g.drawImage(vInfo.frame,(fw-sw)/2,(fh-sh)/2,sw,sh,0,0,W,H);
   for(const p of points){g.beginPath();g.arc(p.x,p.y,Math.max(6,W/90),0,7);g.fillStyle=p.neg?"#ff4d4d":"#3ddc84";g.fill();g.lineWidth=3;g.strokeStyle="#000";g.stroke();}
   const pos=points.filter(p=>!p.neg).length, neg=points.length-pos;
-  $("pickInfo").textContent=pos?`${pos} point${pos>1?"s":""} on you`+(neg?` · ${neg} to leave alone`:""):"No point yet. Click on yourself (not in the picture? change the second above).";
+  $("pickInfo").textContent=(pos>=MIN_PTS?`✓ ${pos} dots on you`:`Dots on you: ${pos} of ${MIN_PTS}. Click your face, your hair and your T-shirt.`)+(neg?` · ${neg} to leave alone`:"");
+  updateGo();
 }
 $("pick").addEventListener("click",e=>{
   if(job) return; const cv=$("pick"), r=cv.getBoundingClientRect();
@@ -303,10 +304,13 @@ function showEst(){
   $("est").textContent=s;
 }
 for(const k of ["parts","steps"]) $(k).addEventListener("change",showEst);
+// One dot gives the tracker only that spot (e.g. a T-shirt logo), so the face would stay yours.
+// Dots on face, hair and body make it take the whole person.
+const MIN_PTS=3, posPts=()=>points.filter(q=>!q.neg).length;
 function updateGo(){
-  $("go").disabled=!!job||!(video&&photo&&ready);
+  $("go").disabled=!!job||!(video&&photo&&ready&&posPts()>=MIN_PTS);
   if(!job){const s=$("status").textContent; if(!s.startsWith("Error")&&!s.startsWith("Done")&&!s.startsWith("Cancel")&&!s.startsWith("The "))
-    st(!ready?"Turn the server on and wait for ready.":!video?"Add your video.":!photo?"Add the character photo.":"Ready. Press Make video.");}
+    st(!ready?"Turn the server on and wait for ready.":!video?"Add your video.":!photo?"Add the character photo.":posPts()<MIN_PTS?`Click ${MIN_PTS} dots on you in the picture: face, hair, T-shirt.`:"Ready. Press Make video.");}
   $("go").textContent=job?"Making a video… (wait or cancel)":"Make video";
   $("cancel").hidden=!job;
   for(const el of $("maker").querySelectorAll("select,input,#pickClear")) if(el.id!=="autostop") el.disabled=!!job;
