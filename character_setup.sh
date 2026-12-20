@@ -48,20 +48,28 @@ if [ ! -f $W/.ac_venv_ok ]; then
   $V/bin/pip install -q -r /tmp/r1.txt -r /tmp/r2.txt && touch $W/.ac_venv_ok
 fi
 
-get(){  # folder file url
-  mkdir -p $M/$1; f=$M/$1/$2
-  [ -s $f ] && return
-  log "downloading $2"
-  curl -sSL -C - --retry 10 --retry-delay 3 -o $f.part "$3" && mv $f.part $f
+# Models: Hugging Face's own downloader (fast, writes atomically, checks the file); then the exact size is checked.
+[ -x $V/bin/hf ] || $V/bin/pip install -q -U huggingface_hub hf_xet
+ST=$W/.stage
+get(){  # folder repo path size
+  local f=$M/$1/$(basename $3)
+  [ "$(stat -c %s $f 2>/dev/null)" = "$4" ] && return
+  log "downloading $(basename $3)"; rm -f $f
+  for t in 1 2 3; do
+    $V/bin/hf download $2 $3 --local-dir $ST > /dev/null 2>&1
+    if [ "$(stat -c %s $ST/$3 2>/dev/null)" = "$4" ]; then mkdir -p $M/$1; mv $ST/$3 $f; return; fi
+    rm -f $ST/$3; sleep 5
+  done
+  log "FAILED $(basename $3)"
 }
-H=https://huggingface.co
-get diffusion_models Wan2_2-Animate-14B_fp8_e4m3fn_scaled_KJ.safetensors $H/Kijai/WanVideo_comfy_fp8_scaled/resolve/main/Wan22Animate/Wan2_2-Animate-14B_fp8_e4m3fn_scaled_KJ.safetensors &
-get text_encoders umt5_xxl_fp8_e4m3fn_scaled.safetensors $H/Comfy-Org/Wan_2.1_ComfyUI_repackaged/resolve/main/split_files/text_encoders/umt5_xxl_fp8_e4m3fn_scaled.safetensors &
-get clip_vision clip_vision_h.safetensors $H/Comfy-Org/Wan_2.1_ComfyUI_repackaged/resolve/main/split_files/clip_vision/clip_vision_h.safetensors &
-get loras lightx2v_I2V_14B_480p_cfg_step_distill_rank64_bf16.safetensors $H/Kijai/WanVideo_comfy/resolve/main/Lightx2v/lightx2v_I2V_14B_480p_cfg_step_distill_rank64_bf16.safetensors &
-get loras WanAnimate_relight_lora_fp16.safetensors $H/Kijai/WanVideo_comfy/resolve/main/LoRAs/Wan22_relight/WanAnimate_relight_lora_fp16.safetensors &
-get vae wan_2.1_vae.safetensors $H/Comfy-Org/Wan_2.2_ComfyUI_Repackaged/resolve/main/split_files/vae/wan_2.1_vae.safetensors &
+get diffusion_models Kijai/WanVideo_comfy_fp8_scaled Wan22Animate/Wan2_2-Animate-14B_fp8_e4m3fn_scaled_KJ.safetensors 18401760586 &
+get text_encoders Comfy-Org/Wan_2.1_ComfyUI_repackaged split_files/text_encoders/umt5_xxl_fp8_e4m3fn_scaled.safetensors 6735906897 &
+get clip_vision Comfy-Org/Wan_2.1_ComfyUI_repackaged split_files/clip_vision/clip_vision_h.safetensors 1264219396 &
+get loras Kijai/WanVideo_comfy Lightx2v/lightx2v_I2V_14B_480p_cfg_step_distill_rank64_bf16.safetensors 738005744 &
+get loras Kijai/WanVideo_comfy LoRAs/Wan22_relight/WanAnimate_relight_lora_fp16.safetensors 1436672440 &
+get vae Comfy-Org/Wan_2.2_ComfyUI_Repackaged split_files/vae/wan_2.1_vae.safetensors 253815318 &
 wait
+rm -rf $ST
 log "models ready"
 
 pkill -f "main.py --listen" 2>/dev/null

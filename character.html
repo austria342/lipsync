@@ -32,7 +32,7 @@ a.dl{display:inline-block;margin-top:10px;color:#fff;background:var(--acc);paddi
 button.cancel{width:100%;margin-top:10px;background:#3a1f24;border-color:#5a2b33;color:#fff}
 .est{margin-top:8px;font-size:14px;color:var(--ink)}
 .chk{display:flex;gap:8px;align-items:center;margin-top:12px;color:var(--ink);font-size:15px}.chk input{width:18px;height:18px}
-.pickwrap{position:relative;margin-top:6px}#pick{width:100%;border-radius:10px;cursor:crosshair;display:block;background:#000}
+.pickwrap{position:relative;margin-top:6px;text-align:center}#pick{max-width:100%;max-height:380px;border-radius:10px;cursor:crosshair;display:inline-block;background:#000}
 .pickbar{display:flex;justify-content:space-between;align-items:center;margin-top:6px}
 .pickbar button{min-height:34px;padding:6px 12px;font-size:14px}
 footer{margin-top:24px;color:var(--mute);font-size:13px;text-align:center}footer a{color:var(--mute)}
@@ -260,6 +260,8 @@ function showEst(){
 for(const k of ["parts","steps"]) $(k).addEventListener("change",showEst);
 function updateGo(){
   $("go").disabled=!!job||!(video&&photo&&ready);
+  if(!job){const s=$("status").textContent; if(!s.startsWith("Error")&&!s.startsWith("Done")&&!s.startsWith("Cancel")&&!s.startsWith("The "))
+    st(!ready?"Turn the server on and wait for ready.":!video?"Add your video.":!photo?"Add the character photo.":"Ready. Press Make video.");}
   $("go").textContent=job?"Making a video… (wait or cancel)":"Make video";
   $("cancel").hidden=!job;
   for(const el of $("maker").querySelectorAll("select,input,#pickClear")) if(el.id!=="autostop") el.disabled=!!job;
@@ -343,7 +345,7 @@ async function watch(){
           $("result").innerHTML=`<video controls autoplay loop playsinline src="${local}"></video><br><a class="dl" href="${local}" download="${name}">Download MP4</a>`;
           const a=document.createElement("a"); a.href=local; a.download=name; document.body.appendChild(a); a.click(); a.remove();
           if(!me.adopted&&me.norm){ localStorage.setItem("ac_spf",String(Math.max(0.2,(el-90)/me.norm))); }
-          endJob(me.adopted?"Done. Saved to your Downloads.":`Done in ${el<90?Math.round(el)+" s":Math.round(el/60)+" min"}. Saved to your Downloads.`); pr(100);
+          endJob((me.adopted?"Done.":`Done in ${el<90?Math.round(el)+" s":Math.round(el/60)+" min"}.`)+" Saved where your browser saves downloads (or press Download MP4)."); pr(100);
           if($("autostop").checked) stopServer("Video done");
         }catch(e){ endJob("Error: "+e.message); }
         return;}
