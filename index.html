@@ -29,6 +29,9 @@ a.dl{display:inline-block;margin-top:10px;color:#fff;background:var(--acc);paddi
 .srvline{font-size:17px;font-weight:600}.mute{color:var(--mute);font-size:14px}
 .btns{display:flex;gap:10px;flex-wrap:wrap;margin-top:12px}
 details summary{cursor:pointer;color:var(--mute);margin-top:12px}
+button.cancel{width:100%;margin-top:10px;background:#3a1f24;border-color:#5a2b33;color:#fff}
+.est{margin-top:8px;font-size:14px;color:var(--ink)}
+.chk{display:flex;gap:8px;align-items:center;margin-top:12px;color:var(--ink);font-size:15px}.chk input{width:18px;height:18px}
 footer{margin-top:24px;color:var(--mute);font-size:13px;text-align:center}footer a{color:var(--mute)}
 </style></head><body><main>
 <h1>Wrap · Lip Sync</h1>
@@ -56,7 +59,7 @@ footer{margin-top:24px;color:var(--mute);font-size:13px;text-align:center}footer
 </section>
 
 <div class="grid">
- <section class="card">
+ <section class="card" id="maker">
   <h2>2 · MAKE A VIDEO</h2>
   <div class="tabs"><button id="tPhoto" class="on">Photo + audio</button><button id="tVideo">Video + audio</button></div>
   <div class="drop" id="dMedia"></div><input type="file" id="fMedia" hidden>
@@ -101,7 +104,10 @@ footer{margin-top:24px;color:var(--mute);font-size:13px;text-align:center}footer
   </details>
   <label for="prompt">Describe the scene (optional)</label>
   <input type="text" id="prompt" placeholder="cinematic close-up, a person speaking naturally to camera, subtle head movement, natural blinks, soft light">
+  <label class="chk"><input type="checkbox" id="autostop" checked> Stop the server by itself when the video is done (saves money)</label>
+  <div class="est" id="est"></div>
   <button class="go" id="go" disabled>Make video</button>
+  <button class="cancel" id="cancel" hidden>Cancel this video</button>
   <div class="bar"><i id="prog"></i></div>
   <div class="status" id="status">Turn the server on, then add a photo and audio.</div>
  </section>
@@ -118,7 +124,7 @@ const START_CMD="bash -c 'mkdir -p /workspace/InfiniteTalk; echo \"$IT_BOOT_B64\
 const FPS=25, SKIP=new Set(["Note","MarkdownNote","SetNode","GetNode","Reroute","PrimitiveNode"]), CONTROL=new Set(["fixed","increment","decrement","randomize"]);
 const DEFAULT_PROMPT="cinematic close-up, a person speaking naturally to the camera, subtle natural head movement, natural blinks and expressions, soft natural light, shallow depth of field, film look";
 const $=id=>document.getElementById(id);
-let key=localStorage.getItem("rp_key")||"", pod=null, ready=false, busy=false, mode="photo", media=null, audio=null;
+let key=localStorage.getItem("rp_key")||"", pod=null, ready=false, busy=false, mode="photo", media=null, audio=null, job=null, audioLen=0;
 
 async function rp(method,path,body){
   const r=await fetch(API+path,{method,headers:{"Authorization":"Bearer "+key,"Content-Type":"application/json"},body:body?JSON.stringify(body):undefined});
@@ -155,9 +161,13 @@ async function paint(){
   $("srvCost").textContent=c;
   $("btnPower").textContent=on?"Stop server":"Start server"; $("btnPower").className=on?"stop":"go";
   $("btnPower").disabled=busy; updateGo();
+  if(ready&&!job) adoptRunning();
+  if(!on&&job) endJob("The server is off, so the video stopped.");
 }
 $("btnPower").onclick=async()=>{
-  if(!pod||busy) return; const on=pod.status==="RUNNING"; busy=true; $("btnPower").disabled=true;
+  if(!pod||busy) return; const on=pod.status==="RUNNING";
+  if(on&&job&&!confirm("A video is being made. Stopping the server cancels it. Stop anyway?")) return;
+  busy=true; $("btnPower").disabled=true;
   $("srvMsg").textContent=on?"Stopping…":"Starting… ready in ~15 min (it installs everything).";
   const r=await rp("POST",`/pods/${pod.id}/action`,{action:on?"stop":"start"});
   $("srvMsg").textContent=r.ok?(on?"Stopped. No more GPU cost.":"Starting. Keep this page open; it says ready when done."):
@@ -177,10 +187,32 @@ $("btnMake").onclick=async()=>{
 };
 setInterval(refresh,10000);
 
-function updateGo(){ $("go").disabled=!(media&&audio&&ready); }
+function updateGo(){
+  $("go").disabled=!!job||!(media&&audio&&ready);
+  $("go").textContent=job?"Making a video… (wait or cancel)":"Make video";
+  $("cancel").hidden=!job;
+  for(const el of $("maker").querySelectorAll("select,input,.tabs button")) if(el.id!=="autostop") el.disabled=!!job;
+  $("dMedia").style.pointerEvents=$("dAudio").style.pointerEvents=job?"none":"";
+  showEst();
+}
+// Honest time/cost guess, measured on an RTX 4090: ~1.1 s per frame at 4 steps for 480×832, +1 min to load.
+function guess(secs){
+  const [w,h]=$("shape").value.split("x").map(Number), steps=Number($("speed").value)||6;
+  const t=60+Math.round(secs*FPS)*1.1*(steps/4)*(w*h/(480*832));
+  return {t, cost:pod&&pod.cost?t/3600*pod.cost:0};
+}
+const fmtMin=t=>t<90?"about 1 min":t<5400?`about ${Math.round(t/60)} min`:`about ${(t/3600).toFixed(1)} hours`;
+function showEst(){
+  if(job){$("est").textContent="";return;}
+  const secs=Number($("secs").value)||audioLen;
+  if(!audio||!secs){$("est").textContent="";return;}
+  const g=guess(Math.min(secs,audioLen||secs));
+  $("est").textContent=`This video: ${fmtMin(g.t)}`+(g.cost?` · about $${g.cost.toFixed(2)}`:"")+(g.t>2700?" · long! try “First 10 s” first":"");
+}
+for(const k of ["secs","shape","speed","preset"]) $(k).addEventListener("change",showEst);
 function pick(drop,input,setter){drop.onclick=()=>input.click();input.onchange=()=>input.files[0]&&setter(input.files[0]);drop.ondragover=e=>e.preventDefault();drop.ondrop=e=>{e.preventDefault();e.dataTransfer.files[0]&&setter(e.dataTransfer.files[0])};}
 function showMedia(f){media=f;const u=URL.createObjectURL(f),d=$("dMedia");d.classList.add("has");d.innerHTML=(f.type.startsWith("video")?`<video src="${u}" muted controls></video>`:`<img src="${u}" alt="">`)+"<div></div>";d.lastChild.textContent=f.name;updateGo();}
-function showAudio(f){audio=f;const d=$("dAudio");d.classList.add("has");d.innerHTML=`<audio controls src="${URL.createObjectURL(f)}" style="width:100%"></audio><div></div>`;d.lastChild.textContent=f.name;updateGo();}
+function showAudio(f){audio=f;audioLen=0;audioSecs(f).then(s=>{audioLen=s;showEst();});const d=$("dAudio");d.classList.add("has");d.innerHTML=`<audio controls src="${URL.createObjectURL(f)}" style="width:100%"></audio><div></div>`;d.lastChild.textContent=f.name;updateGo();}
 pick($("dMedia"),$("fMedia"),showMedia); pick($("dAudio"),$("fAudio"),showAudio);
 function setMode(m){mode=m;media=null;$("tPhoto").classList.toggle("on",m==="photo");$("tVideo").classList.toggle("on",m==="video");$("fMedia").accept=m==="photo"?"image/*":"video/*";const d=$("dMedia");d.classList.remove("has");d.innerHTML=`<span>Drop a <b>${m==="photo"?"face photo":"video"}</b> here, or click to choose</span>`;updateGo();}
 $("tPhoto").onclick=()=>setMode("photo"); $("tVideo").onclick=()=>setMode("video"); setMode("photo");
@@ -230,13 +262,79 @@ async function upload(file){
 }
 const audioSecs=f=>new Promise(res=>{const a=new Audio();a.preload="metadata";a.onloadedmetadata=()=>res(a.duration||0);a.onerror=()=>res(0);a.src=URL.createObjectURL(f);});
 
-$("go").onclick=async()=>{
-  $("go").disabled=true; const st=t=>$("status").textContent=t, pr=p=>$("prog").style.width=p+"%";
+const st=t=>$("status").textContent=t, pr=p=>$("prog").style.width=p+"%";
+async function queueIds(){try{const q=await (await fetch(comfy()+"/queue",{cache:"no-store"})).json();return [...q.queue_running,...q.queue_pending].map(x=>x[1]);}catch(e){return null}}
+function saveJob(){ job?localStorage.setItem("ls_job",JSON.stringify(job)):localStorage.removeItem("ls_job"); }
+function endJob(msg){ if(!job) return; job=null; saveJob(); if(msg) st(msg); pr(0); updateGo(); }
+window.addEventListener("beforeunload",e=>{ if(job){e.preventDefault();e.returnValue="";} });
+let adopting=false;
+async function adoptRunning(){
+  // After a reload: if this server is still making a video, show it here (with Cancel) instead of losing it.
+  if(adopting) return; adopting=true;
   try{
-    st("Reading the server…"); pr(3);
+    const ids=await queueIds(); if(!ids||!ids.length){ localStorage.removeItem("ls_job"); return; }
+    let saved=null; try{saved=JSON.parse(localStorage.getItem("ls_job")||"null")}catch(e){}
+    job=(saved&&ids.includes(saved.pid))?saved:{pid:ids[0],t0:Date.now(),est:0,adopted:true};
+    saveJob(); updateGo(); st("A video is already being made on your server. You can wait or cancel it."); watch();
+  }finally{adopting=false}
+}
+$("cancel").onclick=async()=>{
+  if(!job||!confirm("Cancel this video? The time already spent is lost.")) return;
+  const pid=job.pid; st("Cancelling…");
+  try{
+    await fetch(comfy()+"/queue",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({delete:[pid]})});
+    await fetch(comfy()+"/interrupt",{method:"POST"});
+  }catch(e){}
+  endJob("Cancelled. The server stopped making it.");
+  if($("autostop").checked) stopServer("Video cancelled");
+};
+async function stopServer(why){
+  if(!pod||pod.status!=="RUNNING") return;
+  const r=await rp("POST",`/pods/${pod.id}/action`,{action:"stop"});
+  $("srvMsg").textContent=r.ok?`${why}. Server stopped by itself — no more GPU cost.`:"Couldn't stop the server — press Stop server.";
+  setTimeout(refresh,2500);
+}
+async function watch(){
+  const me=job; if(!me) return;
+  while(job===me){
+    await new Promise(z=>setTimeout(z,3000)); if(job!==me) return;
+    let hist=null; try{hist=(await (await fetch(comfy()+"/history/"+me.pid,{cache:"no-store"})).json())[me.pid];}catch(e){continue}
+    const el=(Date.now()-me.t0)/1000;
+    if(hist){const s=hist.status||{};
+      if(s.status_str==="error"){const m=(s.messages||[]).find(m=>m[0]==="execution_error");
+        const why=(s.messages||[]).some(m=>m[0]==="execution_interrupted")?"The video was cancelled.":"Error: "+(m?m[1].exception_message:"failed");
+        endJob(why); return;}
+      if(s.completed!==false){
+        try{
+          let files=[]; for(const o of Object.values(hist.outputs||{})) for(const k of ["gifs","videos"]) files.push(...(o[k]||[]).filter(f=>f.filename.endsWith(".mp4")));
+          const f=files.find(f=>f.filename.endsWith("-audio.mp4"))||files[files.length-1]; if(!f) throw new Error("no video came back");
+          const url=comfy()+"/view?"+new URLSearchParams({filename:f.filename,subfolder:f.subfolder||"",type:f.type||"output"});
+          const blob=await (await fetch(url)).blob(), local=URL.createObjectURL(blob), name=`lipsync_${Date.now()}.mp4`;
+          $("result").innerHTML=`<video controls autoplay playsinline src="${local}"></video><br><a class="dl" href="${local}" download="${name}">Download MP4</a>`;
+          const a=document.createElement("a"); a.href=local; a.download=name; document.body.appendChild(a); a.click(); a.remove();
+          endJob(me.adopted?"Done. Saved to your Downloads.":`Done in ${el<90?Math.round(el)+" s":Math.round(el/60)+" min"}. Saved to your Downloads.`); pr(100);
+          if($("autostop").checked) stopServer("Video done");
+        }catch(e){ endJob("Error: "+e.message); }
+        return;}
+    }else{
+      const ids=await queueIds(); if(ids&&!ids.includes(me.pid)){ endJob("The video stopped on the server."); return; }
+    }
+    const clock=`${Math.floor(el/60)}:${String(Math.floor(el%60)).padStart(2,"0")}`;
+    if(me.est){const left=Math.max(0,me.est-el);
+      st(`Making your video… ${clock} · ${left>30?fmtMin(left).replace("about","about")+" left":"almost done"}. Keep this page open.`); pr(Math.min(95,3+92*el/me.est));}
+    else st(`Making your video… ${clock} (started earlier). Keep this page open.`);
+  }
+}
+$("go").onclick=async()=>{
+  if(job) return;
+  job={pid:null,t0:Date.now(),est:0}; updateGo();   // lock at once, so a double click can't send two
+  const busyIds=await queueIds();
+  if(busyIds&&busyIds.length){ job=null; await adoptRunning(); return; }
+  try{
+    st("Reading the server…"); pr(2);
     const info=await (await fetch(comfy()+"/object_info")).json();
     const wf=await (await fetch(`workflows/InfiniteTalk_${mode}_audio.json`,{cache:"no-store"})).json();
-    st("Uploading your files…"); pr(6);
+    st("Uploading your files…"); pr(3);
     const aName=await upload(audio), mName=await upload(media);
     const v=id=>$(id).value.trim(), [w,h]=v("shape").split("x").map(Number);
     for(const n of wf.nodes){const t=n.type,x=n.widgets_values;
@@ -248,7 +346,7 @@ $("go").onclick=async()=>{
       else if(t==="WanVideoImageToVideoMultiTalk"){ if(v("window"))x[2]=Number(v("window")); if(v("motion"))x[3]=Number(v("motion")); if(v("color"))x[5]=v("color");}
       else if(t==="VHS_VideoCombine"){x.filename_prefix="WrapLipSync_"+mode; x.crf=Number(v("crf"));}}
     setNamedInt(wf,"width",w); setNamedInt(wf,"height",h);
-    const cap=Number(v("secs")), secs=cap||await audioSecs(audio);
+    const cap=Number(v("secs")), full=audioLen||await audioSecs(audio), secs=cap?Math.min(cap,full||cap):full;
     // InfiniteTalk renders whole windows (81 frames, then +72 each). Give it voice for every frame it
     // renders, so the lips move to the very end instead of freezing in the last window.
     const win=Number(v("window"))||81, step=Math.max(1,win-(Number(v("motion"))||9));
@@ -256,25 +354,8 @@ $("go").onclick=async()=>{
     if(secs) setNamedInt(wf,"max_frames",want<=win?win:win+Math.ceil((want-win)/step)*step);
     const r=await fetch(comfy()+"/prompt",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({prompt:toApi(wf,info),client_id:crypto.randomUUID()})});
     const j=await r.json(); if(!r.ok) throw new Error(JSON.stringify(j.error||j.node_errors||j).slice(0,400));
-    const pid=j.prompt_id, t0=Date.now(), est=Math.max(90,secs*28*Number(v("speed"))/4);
-    while(true){
-      await new Promise(z=>setTimeout(z,3000));
-      const hist=(await (await fetch(comfy()+"/history/"+pid,{cache:"no-store"})).json())[pid];
-      const el=(Date.now()-t0)/1000;
-      if(hist){const s=hist.status||{};
-        if(s.status_str==="error"){const m=(s.messages||[]).find(m=>m[0]==="execution_error");throw new Error(m?m[1].exception_message:"failed");}
-        if(s.completed!==false){
-          let files=[]; for(const o of Object.values(hist.outputs||{})) for(const k of ["gifs","videos"]) files.push(...(o[k]||[]).filter(f=>f.filename.endsWith(".mp4")));
-          const f=files.find(f=>f.filename.endsWith("-audio.mp4"))||files[files.length-1]; if(!f) throw new Error("no video came back");
-          const url=comfy()+"/view?"+new URLSearchParams({filename:f.filename,subfolder:f.subfolder||"",type:f.type||"output"});
-          const blob=await (await fetch(url)).blob(), local=URL.createObjectURL(blob);
-          $("result").innerHTML=`<video controls autoplay playsinline src="${local}"></video><br><a class="dl" href="${local}" download="lipsync_${Date.now()}.mp4">Download MP4</a>`;
-          st(`Done in ${Math.round(el)} s.`); pr(100); break;}
-      }
-      st(`Making your video… ${Math.floor(el/60)}:${String(Math.floor(el%60)).padStart(2,"0")}`); pr(Math.min(95,8+87*el/est));
-    }
-  }catch(e){ st("Error: "+e.message); }
-  updateGo();
+    job.pid=j.prompt_id; job.est=guess(secs).t; saveJob(); st("Making your video…"); watch();
+  }catch(e){ endJob("Error: "+e.message); }
 };
 showKey(); refresh();
 }
