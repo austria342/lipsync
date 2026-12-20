@@ -173,19 +173,30 @@ $("btnPower").onclick=async()=>{
   busy=true; $("btnPower").disabled=true;
   $("srvMsg").textContent=on?"Stopping…":"Starting… ready in ~15 min (it installs everything).";
   const r=await rp("POST",`/pods/${pod.id}/action`,{action:on?"stop":"start"});
+  if(!on&&!r.ok&&/free GPU|not enough|no longer any instances|unavailable/i.test(JSON.stringify(r.data||""))){
+    // This server is tied to one machine and its GPU is taken. It keeps no files, so move to any free GPU instead.
+    $("srvMsg").textContent="That machine's GPU is busy. Getting you a server on a free GPU…";
+    const old=pod.id, made=await makeServer();
+    if(made){ await rp("DELETE",`/pods/${old}`); }
+    busy=false; setTimeout(refresh,2500); return;
+  }
   $("srvMsg").textContent=r.ok?(on?"Stopped. No more GPU cost.":"Starting. Keep this page open; it says ready when done."):
     ("Couldn't "+(on?"stop":"start")+": "+((r.data&&(r.data.error||r.data.message))||r.status)+(on?"":" — the GPU may be busy, try again in a few minutes."));
   busy=false; setTimeout(refresh,2500);
 };
-$("btnMake").onclick=async()=>{
-  if(busy) return; busy=true; $("btnMake").disabled=true; $("srvMsg").textContent="Making your lip-sync server…";
+async function makeServer(){
   const boot=(await (await fetch("boot.b64")).text()).trim(); let made=null,err="";
   for(const g of GPUS){
     const r=await rp("POST","/pods",{name:"wrap-lipsync",image:IMAGE,args:START_CMD,ports:["8188/http","8888/http","22/tcp"],cloud:"SECURE",disk:90,gpu:{id:g,count:1,minCudaVersion:"13.2"},env:{IT_BOOT_B64:boot}});
     if(r.ok&&r.data&&r.data.id){made=r.data;break} err=(r.data&&(r.data.error||r.data.message))||r.status;
   }
-  $("srvMsg").textContent=made?"Server made and switched on. Installing everything (~15–20 min). Keep this page open.":"No free GPU right now, try again in a few minutes. ("+err+")";
-  if(made) localStorage.setItem("ls_pod",made.id);
+  $("srvMsg").textContent=made?`Server on: ${made.gpu&&made.gpu.id?made.gpu.id.replace("NVIDIA ","").replace("GeForce ",""):"free GPU"}. Installing everything (~15–20 min). Keep this page open.`:"No free GPU anywhere right now, try again in a few minutes. ("+err+")";
+  if(made){ localStorage.setItem("ls_pod",made.id); pod=null; }
+  return made;
+}
+$("btnMake").onclick=async()=>{
+  if(busy) return; busy=true; $("btnMake").disabled=true; $("srvMsg").textContent="Making your lip-sync server…";
+  await makeServer();
   busy=false; $("btnMake").disabled=false; refresh();
 };
 setInterval(refresh,10000);
