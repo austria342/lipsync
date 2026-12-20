@@ -88,8 +88,8 @@ footer{margin-top:24px;color:var(--mute);font-size:13px;text-align:center}footer
   <div class="row">
    <div><label for="shape">Size</label><select id="shape">
     <option value="auto" selected>Same shape as my video</option>
-    <optgroup label="Landscape 16:9"><option value="832x480">832 × 480 (fast)</option><option value="1280x720">1280 × 720 (HD, slow)</option></optgroup>
-    <optgroup label="Portrait 9:16"><option value="480x832">480 × 832 (fast)</option><option value="720x1280">720 × 1280 (HD, slow)</option></optgroup>
+    <optgroup label="Landscape 16:9"><option value="832x480">832 × 480</option></optgroup>
+    <optgroup label="Portrait 9:16"><option value="480x832">480 × 832</option></optgroup>
     <optgroup label="Square"><option value="640x640">640 × 640 (template default)</option></optgroup>
    </select></div>
    <div><label for="parts">Length</label><select id="parts">
@@ -399,7 +399,7 @@ async function watch(){
         }catch(e){ endJob("Error: "+e.message); }
         return;}
     }else{
-      const ids=await queueIds(); if(ids&&!ids.includes(me.pid)){ endJob("The video stopped on the server."); return; }
+      const ids=await queueIds(); if(ids&&!ids.includes(me.pid)){ endJob("The server dropped this video (usually too big for the GPU memory). Press Start server, then Make video again with Size = Same shape as my video."); return; }
     }
     const clock=`${Math.floor(el/60)}:${String(Math.floor(el%60)).padStart(2,"0")}`;
     if(me.est){const left=Math.max(0,me.est-el);
