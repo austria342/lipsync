@@ -73,9 +73,11 @@ footer{margin-top:24px;color:var(--mute);font-size:13px;text-align:center}footer
   <div class="drop" id="dPhoto"><span>Drop the <b>character photo</b> here (sharp, front-facing, full body is best), or click</span></div>
   <input type="file" id="fPhoto" accept="image/*" hidden>
   <div id="pickBox" hidden>
-   <label>Click on <b>yourself</b> in this frame (the person to replace). Shift-click marks something to leave alone.</label>
+   <label for="start"><b>Start at</b> (second in your video): pick a moment where you are <b>in the picture</b>. The AI locks onto you in this first frame and follows you from there.</label>
+   <input type="text" id="start" value="0" inputmode="decimal">
+   <label>Then click on <b>your body</b> in this frame (the person to replace). Shift-click marks something to leave alone.</label>
    <div class="pickwrap"><canvas id="pick"></canvas></div>
-   <div class="pickbar"><span class="mute" id="pickInfo">No point yet: it will use the middle of the frame.</span><button id="pickClear">Clear points</button></div>
+   <div class="pickbar"><span class="mute" id="pickInfo">No point yet. Click on yourself (if you are not in this frame, change Start at).</span><button id="pickClear">Clear points</button></div>
   </div>
   <label for="prompt">Prompt · what the character does (optional)</label>
   <textarea id="prompt" rows="2" placeholder="The character walks into the room, wipes the table and walks out"></textarea>
@@ -94,8 +96,6 @@ footer{margin-top:24px;color:var(--mute);font-size:13px;text-align:center}footer
     <option value="1">about 5 s (1 part)</option><option value="2" selected>about 10 s (2 parts)</option><option value="3">about 14 s (3 parts)</option>
    </select></div>
   </div>
-  <label for="start">Start at (second in your video)</label>
-  <input type="text" id="start" value="0" inputmode="decimal">
   <div class="row">
    <div><label for="steps">Quality</label><select id="steps"><option value="4">Fast · 4 steps</option><option value="6" selected>Best · 6 steps (template)</option><option value="8">Max · 8 steps (slow)</option></select></div>
    <div><label for="seed">Seed (blank = new look each time)</label><input type="text" id="seed" placeholder="random"></div>
@@ -269,7 +269,7 @@ function drawPick(){
   const sw=W/sc, sh=H/sc; g.drawImage(vInfo.frame,(fw-sw)/2,(fh-sh)/2,sw,sh,0,0,W,H);
   for(const p of points){g.beginPath();g.arc(p.x,p.y,Math.max(6,W/90),0,7);g.fillStyle=p.neg?"#ff4d4d":"#3ddc84";g.fill();g.lineWidth=3;g.strokeStyle="#000";g.stroke();}
   const pos=points.filter(p=>!p.neg).length, neg=points.length-pos;
-  $("pickInfo").textContent=pos?`${pos} point${pos>1?"s":""} on you`+(neg?` · ${neg} to leave alone`:""):"No point yet: it will use the middle of the frame.";
+  $("pickInfo").textContent=pos?`${pos} point${pos>1?"s":""} on you`+(neg?` · ${neg} to leave alone`:""):"No point yet. Click on yourself (if you are not in this frame, change Start at).";
 }
 $("pick").addEventListener("click",e=>{
   if(job) return; const cv=$("pick"), r=cv.getBoundingClientRect();
