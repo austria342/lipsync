@@ -19,7 +19,9 @@ button:disabled{opacity:.45;cursor:default}
 .drop.has{border-style:solid;border-color:var(--acc);color:var(--ink)}
 .drop img,.drop video{max-width:100%;max-height:200px;border-radius:10px;display:block;margin:0 auto 8px}
 label{display:block;font-size:14px;color:var(--mute);margin:12px 0 6px}
-input[type=text],input[type=password],select{width:100%;font:inherit;font-size:16px;background:#0f1116;color:var(--ink);border:1px solid var(--line);border-radius:10px;padding:10px 12px}
+input[type=text],input[type=password],select,textarea{width:100%;font:inherit;font-size:16px;background:#0f1116;color:var(--ink);border:1px solid var(--line);border-radius:10px;padding:10px 12px}
+textarea{resize:vertical;line-height:1.4}
+details.more{margin-top:10px}details.more summary{cursor:pointer;color:var(--mute);font-size:14px;padding:6px 0}
 .row{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 .go{width:100%;margin-top:16px;font-size:17px}
 .status{margin-top:10px;min-height:24px;color:var(--mute)}
@@ -75,8 +77,12 @@ footer{margin-top:24px;color:var(--mute);font-size:13px;text-align:center}footer
    <div class="pickwrap"><canvas id="pick"></canvas></div>
    <div class="pickbar"><span class="mute" id="pickInfo">No point yet: it will use the middle of the frame.</span><button id="pickClear">Clear points</button></div>
   </div>
-  <label for="prompt">What happens (optional)</label>
-  <input type="text" id="prompt" placeholder="a person walks into the room, wipes the table and walks out">
+  <label for="prompt">Prompt · what the character does (optional)</label>
+  <textarea id="prompt" rows="2" placeholder="The character walks into the room, wipes the table and walks out"></textarea>
+  <details class="more"><summary>Negative prompt · what to avoid (template default, edit if you like)</summary>
+   <textarea id="neg" rows="3"></textarea>
+   <div class="pickbar"><span class="mute">Native Wan 2.2 default (Chinese, as in the template).</span><button id="negReset">Reset to template</button></div>
+  </details>
   <div class="row">
    <div><label for="shape">Size</label><select id="shape">
     <option value="auto" selected>Same shape as my video</option>
@@ -108,7 +114,7 @@ footer{margin-top:24px;color:var(--mute);font-size:13px;text-align:center}footer
 <script>
 {
 const API="https://api.runpod.io/v2";
-const GPUS=["NVIDIA GeForce RTX 4090","NVIDIA RTX 6000 Ada Generation","NVIDIA L40S","NVIDIA GeForce RTX 5090"];
+const GPUS=["NVIDIA GeForce RTX 4090","NVIDIA GeForce RTX 5090","NVIDIA L40S","NVIDIA RTX 6000 Ada Generation","NVIDIA L40"];
 const IMAGE="runpod/pytorch:3.1.0-cu1320-torch280-ubuntu2404";
 const SETUP_URL=new URL("character_setup.sh",location.href).href;
 // Fetch the latest setup script each start (keep the last good copy on the volume), run it in the background, then RunPod's normal start.
@@ -144,6 +150,7 @@ async function refresh(){
   const saved=localStorage.getItem("ac_pod");
   pod=list.find(p=>p.id===saved)||list.find(p=>POD_NAMES.includes(p.name))||null;
   if(pod) localStorage.setItem("ac_pod",pod.id);
+  const vol=volOf(pod); if(vol) localStorage.setItem("ac_vol",vol);
   paint();
 }
 async function paint(){
@@ -166,19 +173,51 @@ $("btnPower").onclick=async()=>{
   if(on&&job&&!confirm("A video is being made. Stopping the server cancels it. Stop anyway?")) return;
   busy=true; $("btnPower").disabled=true;
   $("srvMsg").textContent=on?"Stopping…":"Starting… keep this page open; it says ready when done.";
-  const r=await rp("POST",`/pods/${pod.id}/action`,{action:on?"stop":"start"});
-  $("srvMsg").textContent=r.ok?(on?"Stopped. No more GPU cost.":"Starting. It says ready when ComfyUI is up."):
-    ("Couldn't "+(on?"stop":"start")+": "+((r.data&&(r.data.error||r.data.message))||r.status)+(on?"":" — the GPU may be busy, try again in a few minutes."));
+  if(on){
+    const r=await rp("POST",`/pods/${pod.id}/action`,{action:"stop"});
+    $("srvMsg").textContent=r.ok?"Stopped. No more GPU cost.":"Couldn't stop: "+why(r)+". Try again, or stop it at runpod.io.";
+  } else $("srvMsg").textContent=await startServer();
   busy=false; setTimeout(refresh,2500);
 };
+const why=r=>(r.data&&(r.data.detail||r.data.error||r.data.message))||String(r.status);
+const volOf=p=>p&&p.mounts&&p.mounts.network&&p.mounts.network[0]&&p.mounts.network[0].volumeId||"";
+const gpuName=g=>(g||"").replace("NVIDIA ","").replace("GeForce ","");
+// A stopped pod can only restart on the same machine. If someone else took that GPU, make a new pod
+// on a free GPU with the same network volume (ComfyUI, models and settings all live there), then
+// remove the old pod: it was off and held nothing of its own.
+async function startServer(){
+  const r=await rp("POST",`/pods/${pod.id}/action`,{action:"start"});
+  if(r.ok) return "Starting. It says ready when ComfyUI is up (about 1–2 min).";
+  const vol=volOf(pod);
+  if(!vol||!/gpu/i.test(why(r))) return "Couldn't start: "+why(r);
+  $("srvMsg").textContent="That machine's GPU is taken. Moving your server to a free GPU (all your files come along)…";
+  const m=await makePod(vol,pod);
+  if(!m.pod) return "No free GPU in your server's region right now. Try again in a few minutes. ("+m.err+")";
+  const old=pod.id; localStorage.setItem("ac_pod",m.pod.id); pod=m.pod;
+  await rp("POST",`/pods/${old}/action`,{action:"terminate"});
+  return `Moved to a free ${gpuName(m.pod.gpu&&m.pod.gpu.id)} (same files) and started. It says ready when ComfyUI is up (about 2 min).`;
+}
+async function makePod(vol,like){
+  const first=like&&like.gpu&&like.gpu.id, list=[first,...GPUS.filter(g=>g!==first)].filter(Boolean);
+  let err="no GPU";
+  for(const g of list){
+    const body={name:(like&&like.name)||"wrap-character",image:IMAGE,args:START_CMD,ports:["8888/http","8188/http","22/tcp"],cloud:"SECURE",
+      disk:vol?50:90,gpu:{id:g,count:1,minCudaVersion:"13.2"}};
+    if(vol) body.mounts={network:[{path:"/workspace",volumeId:vol}]};
+    const r=await rp("POST","/pods",body);
+    if(r.ok&&r.data&&r.data.id){
+      if(vol&&volOf(r.data)!==vol){ await rp("POST",`/pods/${r.data.id}/action`,{action:"terminate"}); return {err:"the new server didn't get your files"}; }
+      return {pod:r.data};
+    }
+    err=why(r);
+  }
+  return {err};
+}
 $("btnMake").onclick=async()=>{
   if(busy) return; busy=true; $("btnMake").disabled=true; $("srvMsg").textContent="Making your character server…";
-  let made=null,err="";
-  for(const g of GPUS){
-    const r=await rp("POST","/pods",{name:"wrap-character",image:IMAGE,args:START_CMD,ports:["8188/http","8888/http","22/tcp"],cloud:"SECURE",disk:90,gpu:{id:g,count:1,minCudaVersion:"13.2"}});
-    if(r.ok&&r.data&&r.data.id){made=r.data;break} err=(r.data&&(r.data.error||r.data.message))||r.status;
-  }
-  $("srvMsg").textContent=made?"Server made and switched on. Installing everything (first time ~20–30 min). Keep this page open.":"No free GPU right now, try again in a few minutes. ("+err+")";
+  const vol=localStorage.getItem("ac_vol")||"";
+  const m=await makePod(vol,null), made=m.pod, err=m.err;
+  $("srvMsg").textContent=made?(vol?"Server made on your saved files and switched on. Ready in about 2 min.":"Server made and switched on. Installing everything (first time ~20–30 min). Keep this page open."):"No free GPU right now, try again in a few minutes. ("+err+")";
   if(made) localStorage.setItem("ac_pod",made.id);
   busy=false; $("btnMake").disabled=false; refresh();
 };
@@ -363,7 +402,7 @@ async function watch(){
 // The official template (ComfyUI "Wan2.2 Animate, Character Animation and Replacement", Mix mode) exported to
 // API format with all three parts on. We only fill in the user's files and settings, and keep the output
 // node of the chosen length (ComfyUI runs only what that output needs).
-function build(wf,{vid,img,prompt,W,H,parts,steps,seed,vhs}){
+function build(wf,{vid,img,prompt,negText,W,H,parts,steps,seed,vhs}){
   const p=JSON.parse(JSON.stringify(wf)), byType=t=>Object.entries(p).filter(([,n])=>n.class_type===t);
   const isLink=v=>Array.isArray(v)&&v.length===2&&Number.isInteger(v[1])&&(typeof v[0]==="string"||typeof v[0]==="number")&&!!p[String(v[0])];
   const refs=(id)=>Object.values(p).flatMap(n=>Object.entries(n.inputs).filter(([,v])=>isLink(v)&&String(v[0])===id).map(([k])=>k));
@@ -379,7 +418,7 @@ function build(wf,{vid,img,prompt,W,H,parts,steps,seed,vhs}){
     if(v[1]===0) n.inputs[k]=["ac_load",0]; else if(v[1]===2) n.inputs[k]=WAN_FPS; else delete n.inputs[k];   // 1 = audio: not needed
   }
   delete p[gvc]; delete p[lv];
-  for(const [id,n] of byType("CLIPTextEncode")) if(id===META.positive) n.inputs.text=prompt||META.defaultPrompt;
+  for(const [id,n] of byType("CLIPTextEncode")){ if(id===META.positive) n.inputs.text=prompt||META.defaultPrompt; if(id===META.negative&&negText) n.inputs.text=negText; }
   for(const [id,n] of byType("PrimitiveInt")){const used=refs(id); if(used.includes("width")||id===META.width) n.inputs.value=W; else if(used.includes("height")||id===META.height) n.inputs.value=H;}
   const pos=points.filter(q=>!q.neg).map(({x,y})=>({x,y})), neg=points.filter(q=>q.neg).map(({x,y})=>({x,y}));
   const P=pos.length?pos:[{x:Math.round(W/2),y:Math.round(H/2)}], N=neg.length?neg:[{x:0,y:0}];
@@ -413,12 +452,19 @@ $("go").onclick=async()=>{
     const info=(await (await fetch(comfy()+"/object_info/VHS_LoadVideo")).json()).VHS_LoadVideo;
     if(!info) throw new Error("the server is missing the video loader — press Stop, then Start");
     const vhs={}; for(const [k,v] of Object.entries(info.input.required)) if(k!=="video") vhs[k]=(v[1]&&"default" in v[1])?v[1].default:(Array.isArray(v[0])?v[0][0]:0);
-    const prompt=build(wf,{vid,img,prompt:$("prompt").value.trim(),W,H,parts,steps,seed,vhs});
+    const prompt=build(wf,{vid,img,prompt:$("prompt").value.trim(),negText:$("neg").value.trim(),W,H,parts,steps,seed,vhs});
     const r=await fetch(comfy()+"/prompt",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({prompt,client_id:crypto.randomUUID()})});
     const j=await r.json(); if(!r.ok) throw new Error(JSON.stringify(j.error||j.node_errors||j).slice(0,400));
     job.pid=j.prompt_id; job.est=guess()||0; job.norm=frames()*(W*H/(832*480))*(steps/6); saveJob(); st("Making your video…"); watch();
   }catch(e){ endJob("Error: "+e.message); }
 };
+// Prompts are kept between visits; the negative prompt starts as the template's own.
+let NEG_DEFAULT="";
+for(const id of ["prompt","neg"]){ const v=localStorage.getItem("ac_"+id); if(v!==null) $(id).value=v; $(id).oninput=()=>localStorage.setItem("ac_"+id,$(id).value); }
+fetch("workflows/wan_animate_api.json",{cache:"no-store"}).then(r=>r.json()).then(wf=>{
+  NEG_DEFAULT=wf[wf._wrap.negative].inputs.text; if(!$("neg").value.trim()) $("neg").value=NEG_DEFAULT;
+}).catch(()=>{});
+$("negReset").onclick=()=>{ $("neg").value=NEG_DEFAULT; localStorage.removeItem("ac_neg"); };
 showKey(); refresh();
 }
 </script></body></html>
