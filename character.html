@@ -327,6 +327,20 @@ async function upload(file,prefix){
   const r=await fetch(comfy()+"/upload/image",{method:"POST",body:fd}); if(!r.ok) throw new Error("upload failed "+r.status);
   const j=await r.json(); return (j.subfolder?j.subfolder+"/":"")+j.name;
 }
+// WanAnimateToVideo centre-crops the reference photo to the video's W×H. A tall photo in a wide video then
+// loses the top of the head and the chest, and the face drifts. Fit the whole photo into W×H instead
+// (padding with the photo's own edge colour), as Kijai's Animate workflow does.
+async function fitPhoto(file,W,H){
+  const bm=await createImageBitmap(file);
+  const c=document.createElement("canvas"); c.width=W; c.height=H; const g=c.getContext("2d");
+  const t=document.createElement("canvas"); t.width=t.height=1; const tg=t.getContext("2d");
+  tg.drawImage(bm,0,0,bm.width,Math.max(1,bm.height*0.05),0,0,1,1); const d=tg.getImageData(0,0,1,1).data;   // top-edge colour
+  g.fillStyle=`rgb(${d[0]},${d[1]},${d[2]})`; g.fillRect(0,0,W,H);
+  const k=Math.min(W/bm.width,H/bm.height), w=Math.round(bm.width*k), h=Math.round(bm.height*k);
+  g.imageSmoothingQuality="high"; g.drawImage(bm,Math.round((W-w)/2),H-h,w,h);   // bottom-aligned, like a person standing in frame
+  const blob=await new Promise(r=>c.toBlob(r,"image/png"));
+  return new File([blob],"photo.png",{type:"image/png"});
+}
 // Big videos go up in 16 MB pieces (the RunPod web proxy drops very large or very long single uploads).
 async function uploadBig(file,prefix,onPct){
   const ext=(file.name.match(/\.[a-z0-9]+$/i)||[".mp4"])[0].toLowerCase(), name=`${prefix}_${Date.now()}${ext}`, CH=16*1024*1024;
@@ -480,7 +494,7 @@ $("go").onclick=async()=>{
     st("Uploading your video and photo…"); pr(3);
     const mb=Math.round(video.size/1048576);
     const vid=await uploadBig(video,"ac_video",q=>{st(`Uploading your video… ${q}% of ${mb} MB`);pr(3+q*0.07);});
-    const img=await upload(photo,"ac_photo");
+    const [W0,H0]=size(); const img=await upload(await fitPhoto(photo,W0,H0),"ac_photo");
     const [W,H]=size(), parts=Number($("parts").value), steps=Number($("steps").value);
     const seed=/^\d+$/.test($("seed").value.trim())?Number($("seed").value.trim()):Math.floor(Math.random()*1e15);
     const info=(await (await fetch(comfy()+"/object_info/VHS_LoadVideo")).json()).VHS_LoadVideo;
