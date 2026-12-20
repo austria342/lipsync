@@ -1,0 +1,204 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1"><title>Wrap · Combine</title>
+<style>
+:root{--bg:#0d0f13;--panel:#161920;--line:#272b35;--ink:#eef0f4;--mute:#9aa0ad;--acc:#7b61ff}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 -apple-system,Segoe UI,Inter,sans-serif}
+main{max-width:1180px;margin:0 auto;padding:24px 18px 60px}
+h1{margin:0;font-size:30px}p.sub{margin:2px 0 16px;color:var(--mute)}
+.nav{display:flex;gap:8px;margin:0 0 18px}.nav a{text-decoration:none;color:var(--ink);border:1px solid var(--line);background:#1d212b;border-radius:12px;padding:10px 18px;font-weight:600}
+.nav a.on{background:var(--acc);border-color:var(--acc);color:#fff}
+.grid{display:grid;grid-template-columns:340px minmax(0,1fr);gap:18px}
+@media(max-width:900px){.grid{grid-template-columns:1fr}}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:18px;margin-bottom:18px}
+h2{font-size:15px;margin:0 0 10px;color:var(--mute);font-weight:600}
+button{font:inherit;border-radius:12px;border:1px solid var(--line);background:#1d212b;color:var(--ink);padding:9px 14px;cursor:pointer;min-height:40px}
+button.go{background:var(--acc);border-color:var(--acc);color:#fff;font-weight:600;width:100%;font-size:17px;min-height:50px;margin-top:14px}
+button.on{background:var(--acc);border-color:var(--acc);color:#fff}
+button:disabled{opacity:.45;cursor:default}
+.drop{border:2px dashed #353a47;border-radius:14px;padding:12px;text-align:center;color:var(--mute);cursor:pointer;margin-bottom:10px;min-height:70px;display:grid;place-items:center}
+.drop.has{border-style:solid;border-color:var(--acc);color:var(--ink)}
+label{display:block;font-size:14px;color:var(--mute);margin:12px 0 6px}
+input[type=number]{width:100%;font:inherit;background:#0f1116;color:var(--ink);border:1px solid var(--line);border-radius:10px;padding:9px 12px}
+input[type=range]{width:100%}
+.btns{display:flex;gap:8px;flex-wrap:wrap}
+#view{width:100%;border-radius:12px;background:#000;display:block;cursor:crosshair;touch-action:none}
+.timeline{display:flex;gap:10px;align-items:center;margin-top:10px}.timeline input{flex:1}
+.status{margin-top:10px;min-height:24px;color:var(--mute)}
+.step{color:var(--acc);font-weight:700;margin-right:6px}
+a.dl{display:inline-block;margin-top:10px;color:#fff;background:var(--acc);padding:10px 16px;border-radius:10px;text-decoration:none}
+.chk{display:flex;gap:8px;align-items:center;margin-top:10px;font-size:15px}.chk input{width:18px;height:18px}
+.part{border-top:1px solid var(--line);padding-top:10px;margin-top:10px}
+</style></head><body><main>
+<h1>Wrap</h1><p class="sub">Put the AI person (Video 2) into your main shot (Video 1). No After Effects, nothing to install.</p>
+<nav class="nav"><a href="index.html">Lip Sync</a><a href="character.html">Add Character</a><a href="combine.html" class="on">Combine</a></nav>
+<div class="grid">
+<div>
+  <div class="card">
+    <h2><span class="step">1</span>Your videos</h2>
+    <div class="drop" id="d1">Video 1 · main shot (click to add)</div>
+    <div id="parts"></div>
+    <button id="addPart" style="width:100%">+ Add another AI part (e.g. 14 s onward)</button>
+  </div>
+  <div class="card">
+    <h2><span class="step">2</span>Line up the AI video</h2>
+    <label class="chk"><input type="checkbox" id="align"> Line-up mode (see both at once, drag to move)</label>
+    <label>AI video size <span id="szv" class="mute">100%</span></label><input type="range" id="size" min="50" max="250" value="100">
+    <div class="btns" style="margin-top:10px"><button id="resetPos">Reset</button></div>
+    <p class="status" style="font-size:14px">Your two shots are framed differently. Tick Line-up mode, then drag and resize until the cupboards and red frame sit on top of each other. Untick when done.</p>
+  </div>
+  <div class="card">
+    <h2><span class="step">3</span>Paint where the AI person shows</h2>
+    <div class="btns">
+      <button id="mPaint" class="on">Paint</button><button id="mErase">Erase</button>
+      <button id="mLeft">Left half</button><button id="mRight">Right half</button><button id="mClear">Clear</button>
+    </div>
+    <label>Brush size</label><input type="range" id="brush" min="20" max="400" value="140">
+    <label>Soft edge</label><input type="range" id="feather" min="0" max="80" value="30">
+    <label class="chk"><input type="checkbox" id="showMask" checked> Show painted area (purple)</label>
+  </div>
+  <div class="card">
+    <h2><span class="step">4</span>Save</h2>
+    <button class="go" id="exp" disabled>Make final video</button>
+    <div class="status" id="st">Add Video 1 and the AI video.</div>
+    <div id="out"></div>
+  </div>
+</div>
+<div class="card">
+  <canvas id="view" width="1280" height="720"></canvas>
+  <div class="timeline"><button id="play" disabled>▶</button><input type="range" id="scrub" min="0" max="1000" value="0" disabled><span id="tc" class="mute">0.0 s</span></div>
+  <p class="status">Tip: play it through. Wherever the AI person walks, paint that area. Where you see the wrong person or a ghost, paint more or erase.</p>
+</div>
+</div>
+<input type="file" id="f" accept="video/*" hidden>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+const view=$("view"), ctx=view.getContext("2d");
+let W=1280,H=720;
+const v1=document.createElement("video"); v1.playsInline=true; v1.preload="auto"; v1.crossOrigin="anonymous";
+const parts=[];                       // {v, start, el}
+const mask=document.createElement("canvas"), mctx=mask.getContext("2d");      // painted area, half res
+const soft=document.createElement("canvas"), sctx=soft.getContext("2d");      // blurred mask, full res
+const fg=document.createElement("canvas"), fctx=fg.getContext("2d");          // AI layer cut by mask
+let mode="paint", exporting=false, playing=false;
+const pos={x:0,y:0,s:1};      // AI video placement in output pixels (s = width as a share of W)
+function aiRect(v){ const w=W*pos.s, h=w*(v.videoHeight/v.videoWidth||H/W); return [pos.x,pos.y,w,h]; }
+const lineup=()=>$("align").checked&&!exporting;
+$("size").oninput=()=>{ const ns=$("size").value/100, cx=W/2, cy=H/2;   // zoom around the frame centre
+  pos.x=cx-(cx-pos.x)*ns/pos.s; pos.y=cy-(cy-pos.y)*ns/pos.s; pos.s=ns; $("szv").textContent=$("size").value+"%"; draw(); };
+$("resetPos").onclick=()=>{ pos.x=pos.y=0; pos.s=1; $("size").value=100; $("szv").textContent="100%"; draw(); };
+$("align").onchange=draw;
+
+function pickFile(cb){ const f=$("f"); f.value=""; f.onchange=()=>f.files[0]&&cb(f.files[0]); f.click(); }
+function loadInto(v,file){ return new Promise((ok,bad)=>{ v.onloadeddata=()=>ok(); v.onerror=()=>bad(new Error("can't read "+file.name)); v.src=URL.createObjectURL(file); v.load(); }); }
+
+$("d1").onclick=()=>pickFile(async file=>{
+  try{ await loadInto(v1,file); }catch(e){ $("st").textContent=e.message; return; }
+  $("d1").textContent="Video 1: "+file.name+" ("+v1.duration.toFixed(1)+" s)"; $("d1").classList.add("has");
+  let w=v1.videoWidth,h=v1.videoHeight; const k=Math.min(1,1920/Math.max(w,h)); W=Math.round(w*k/2)*2; H=Math.round(h*k/2)*2;
+  view.width=fg.width=soft.width=W; view.height=fg.height=soft.height=H;
+  const old=mask.width?mask:null; const keep=old&&old.width?(()=>{const c=document.createElement("canvas");c.width=mask.width;c.height=mask.height;c.getContext("2d").drawImage(mask,0,0);return c;})():null;
+  mask.width=W/2; mask.height=H/2; if(keep) mctx.drawImage(keep,0,0,mask.width,mask.height);
+  $("brush").max=Math.round(Math.max(W,H)/3); remask(); ready(); seek(0);
+});
+function addPart(){
+  const p={v:document.createElement("video"),start:0}; p.v.muted=true; p.v.playsInline=true; p.v.preload="auto";
+  const i=parts.length; const el=document.createElement("div"); if(i) el.className="part";
+  el.innerHTML=`<div class="drop">AI video${i?" part "+(i+1):""} · from Add Character (click to add)</div>
+    <label>Starts at second (in Video 1)</label><input type="number" step="0.05" value="0">`;
+  const drop=el.querySelector(".drop"), num=el.querySelector("input");
+  drop.onclick=()=>pickFile(async file=>{
+    try{ await loadInto(p.v,file); }catch(e){ $("st").textContent=e.message; return; }
+    drop.textContent="AI: "+file.name+" ("+p.v.duration.toFixed(1)+" s)"; drop.classList.add("has");
+    if(i&&parts[i-1].v.duration){ p.start=+(parts[i-1].start+parts[i-1].v.duration).toFixed(2); num.value=p.start; }
+    ready(); seek(cur());
+  });
+  num.oninput=()=>{ p.start=parseFloat(num.value)||0; seek(cur()); };
+  p.el=el; parts.push(p); $("parts").appendChild(el);
+}
+addPart(); $("addPart").onclick=addPart;
+function ready(){ const ok=v1.duration&&parts.some(p=>p.v.duration); $("exp").disabled=$("play").disabled=$("scrub").disabled=!ok||exporting;
+  if(ok&&!exporting) $("st").textContent="Paint the area, check by playing, then press Make final video."; }
+
+// ---------- mask ----------
+function remask(){ sctx.clearRect(0,0,W,H); const f=+$("feather").value*W/1280; sctx.filter=f?`blur(${f}px)`:"none"; sctx.drawImage(mask,0,0,W,H); sctx.filter="none"; draw(); }
+function setMode(m){ mode=m; $("mPaint").classList.toggle("on",m==="paint"); $("mErase").classList.toggle("on",m==="erase"); }
+$("mPaint").onclick=()=>setMode("paint"); $("mErase").onclick=()=>setMode("erase");
+$("mLeft").onclick=()=>{ mctx.clearRect(0,0,mask.width,mask.height); mctx.fillStyle="#fff"; mctx.fillRect(0,0,mask.width/2,mask.height); remask(); };
+$("mRight").onclick=()=>{ mctx.clearRect(0,0,mask.width,mask.height); mctx.fillStyle="#fff"; mctx.fillRect(mask.width/2,0,mask.width/2,mask.height); remask(); };
+$("mClear").onclick=()=>{ mctx.clearRect(0,0,mask.width,mask.height); remask(); };
+$("feather").oninput=remask; $("showMask").onchange=draw;
+let down=false,last=null;
+function dab(e){ const r=view.getBoundingClientRect(); const x=(e.clientX-r.left)/r.width*mask.width, y=(e.clientY-r.top)/r.height*mask.height;
+  const rad=+$("brush").value/4; mctx.globalCompositeOperation=mode==="erase"?"destination-out":"source-over"; mctx.strokeStyle=mctx.fillStyle="#fff";
+  mctx.lineWidth=rad*2; mctx.lineCap="round"; mctx.beginPath(); if(last){mctx.moveTo(last.x,last.y);mctx.lineTo(x,y);mctx.stroke();} else {mctx.arc(x,y,rad,0,7);mctx.fill();}
+  mctx.globalCompositeOperation="source-over"; last={x,y}; remask(); }
+let drag=null;
+view.onpointerdown=e=>{ if(exporting||!v1.duration) return; view.setPointerCapture(e.pointerId);
+  if(lineup()){ drag={cx:e.clientX,cy:e.clientY,x:pos.x,y:pos.y}; return; }
+  down=true; last=null; dab(e); };
+view.onpointermove=e=>{ if(drag){ const k=W/view.getBoundingClientRect().width; pos.x=drag.x+(e.clientX-drag.cx)*k; pos.y=drag.y+(e.clientY-drag.cy)*k; draw(); return; } if(down) dab(e); };
+view.onpointerup=view.onpointercancel=()=>{ down=false; last=null; drag=null; };
+
+// ---------- drawing ----------
+const cur=()=>v1.currentTime||0;
+function active(t){ return parts.find(p=>p.v.duration&&t>=p.start&&t<p.start+p.v.duration-0.02); }
+function draw(){
+  if(!v1.videoWidth) return;
+  ctx.drawImage(v1,0,0,W,H);
+  const p=active(cur());
+  const lp=lineup()&&(p||parts.find(q=>q.v.readyState>=2));
+  if(lp){ ctx.globalAlpha=.5; ctx.drawImage(lp.v,...aiRect(lp.v)); ctx.globalAlpha=1; $("tc").textContent=cur().toFixed(1)+" s"; return; }
+  if(p&&p.v.readyState>=2){
+    fctx.globalCompositeOperation="source-over"; fctx.clearRect(0,0,W,H); fctx.drawImage(p.v,...aiRect(p.v));
+    fctx.globalCompositeOperation="destination-in"; fctx.drawImage(soft,0,0); fctx.globalCompositeOperation="source-over";
+    ctx.drawImage(fg,0,0);
+  }
+  if($("showMask").checked&&!exporting){ ctx.globalAlpha=.28; ctx.globalCompositeOperation="source-over";
+    fctx.clearRect(0,0,W,H); fctx.fillStyle="#7b61ff"; fctx.fillRect(0,0,W,H); fctx.globalCompositeOperation="destination-in"; fctx.drawImage(soft,0,0); fctx.globalCompositeOperation="source-over";
+    ctx.drawImage(fg,0,0); ctx.globalAlpha=1; }
+  $("tc").textContent=cur().toFixed(1)+" s"; if(v1.duration&&!down) $("scrub").value=Math.round(cur()/v1.duration*1000);
+}
+function syncParts(play){
+  const t=cur();
+  for(const p of parts){ if(!p.v.duration) continue; const t2=t-p.start, inside=t2>=0&&t2<p.v.duration;
+    if(!inside){ if(!p.v.paused) p.v.pause(); continue; }
+    if(Math.abs(p.v.currentTime-t2)>(play?0.12:0.01)) p.v.currentTime=t2;
+    if(play&&p.v.paused) p.v.play().catch(()=>{}); if(!play&&!p.v.paused) p.v.pause(); }
+}
+function seek(t){ if(!v1.duration) return; v1.currentTime=Math.max(0,Math.min(v1.duration-0.01,t)); syncParts(false);
+  const once=()=>{ draw(); }; v1.addEventListener("seeked",once,{once:true}); parts.forEach(p=>p.v.addEventListener("seeked",once,{once:true})); }
+$("scrub").oninput=()=>{ if(playing) togglePlay(); seek($("scrub").value/1000*v1.duration); };
+function loop(){ if(!playing) return; syncParts(true); draw(); requestAnimationFrame(loop); }
+function togglePlay(){ if(!v1.duration) return; playing=!playing; $("play").textContent=playing?"❚❚":"▶";
+  if(playing){ if(v1.ended) v1.currentTime=0; audio(); v1.play(); loop(); } else { v1.pause(); syncParts(false); draw(); } }
+$("play").onclick=togglePlay;
+v1.addEventListener("ended",()=>{ if(playing&&!exporting) togglePlay(); });
+
+// ---------- audio (Video 1 sound) ----------
+let ac=null, adst=null;
+function audio(){ if(ac) return; ac=new AudioContext(); const src=ac.createMediaElementSource(v1); adst=ac.createMediaStreamDestination(); src.connect(ac.destination); src.connect(adst); }
+
+// ---------- export ----------
+$("exp").onclick=async()=>{
+  if(playing) togglePlay(); audio(); await ac.resume();
+  const types=["video/mp4;codecs=avc1.640028,mp4a.40.2","video/mp4;codecs=avc1,mp4a.40.2","video/mp4","video/webm;codecs=vp9,opus","video/webm"];
+  const type=types.find(t=>MediaRecorder.isTypeSupported(t)); const ext=type.startsWith("video/mp4")?"mp4":"webm";
+  const fps=30;
+  const stream=new MediaStream([...view.captureStream(fps).getVideoTracks(),...adst.stream.getAudioTracks()]);
+  const rec=new MediaRecorder(stream,{mimeType:type,videoBitsPerSecond:Math.round(W*H*fps*0.25)}); const chunks=[];
+  rec.ondataavailable=e=>e.data.size&&chunks.push(e.data);
+  exporting=true; ready(); $("addPart").disabled=true; draw();
+  v1.currentTime=0; syncParts(false); await new Promise(r=>v1.addEventListener("seeked",r,{once:true}));
+  $("out").innerHTML="";
+  const done=new Promise(r=>rec.onstop=r);
+  rec.start(500); playing=true; $("play").textContent="❚❚"; await v1.play(); loop();
+  const tick=setInterval(()=>{ $("st").textContent=`Saving… ${Math.round(cur()/v1.duration*100)}% · keep this tab in front`; },500);
+  await new Promise(r=>v1.addEventListener("ended",r,{once:true}));
+  clearInterval(tick); rec.stop(); await done; playing=false; $("play").textContent="▶";
+  exporting=false; $("addPart").disabled=false; ready(); draw();
+  const blob=new Blob(chunks,{type}); const url=URL.createObjectURL(blob); const name=`combined_${Date.now()}.${ext}`;
+  const a=document.createElement("a"); a.href=url; a.download=name; a.className="dl"; a.textContent="Download "+ext.toUpperCase()+" again"; $("out").appendChild(a); a.click();
+  $("st").textContent="Done. Saved "+name+" where your browser saves downloads.";
+};
+</script></body></html>
